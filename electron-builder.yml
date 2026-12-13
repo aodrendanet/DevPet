@@ -1,0 +1,51 @@
+# Emballage de l'app pour Windows (npm run dist) → dossier dist/ :
+#   - Devpet-Setup-<version>.exe : installeur (par utilisateur, sans droits admin),
+#     raccourcis Bureau + menu Démarrer, désinstallable depuis Paramètres → Applications ;
+#   - win-unpacked/Devpet.exe     : la même app, lançable directement sans installer.
+appId: dev.devpet.app
+productName: Devpet
+copyright: Devpet
+
+directories:
+  output: dist
+  buildResources: build
+
+# Seul le code compilé part dans l'app (les dépendances de production sont ajoutées
+# automatiquement depuis node_modules).
+files:
+  - out/**/*
+  - package.json
+  # koffi embarque des binaires pour ~20 plateformes : on ne garde que Windows x64.
+  - "!node_modules/koffi/build/koffi/!(win32_x64)/**"
+  - "!node_modules/uiohook-napi/prebuilds/!(win32-x64)/**"
+  - "!**/*.{md,map,d.ts,d.cts,d.mts,tsbuildinfo}"
+  - "!**/node_modules/**/src/**/*.ts"
+
+# Traductions de Chromium (menus natifs, boîtes de dialogue) : l'interface est en anglais,
+# on garde aussi le français ; les 53 autres langues pèsent ~45 Mo pour rien.
+electronLanguages: [en-US, fr]
+
+# Les .node (modules natifs) ne peuvent pas être chargés depuis l'archive asar.
+asarUnpack:
+  - "**/*.node"
+
+# uiohook-napi et koffi sont des modules N-API avec binaires précompilés, compatibles avec
+# Electron tels quels : pas de recompilation (qui exigerait Visual Studio Build Tools).
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Devpet
+  runAfterFinish: true
+  artifactName: Devpet-Setup-${version}.${ext}
+  # Garde les données (temps de code, partie) si on désinstalle puis réinstalle.
+  deleteAppDataOnUninstall: false

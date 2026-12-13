@@ -7,6 +7,7 @@ import { APP_IPC, type AppSettings, IPC, type OverlayInitialState } from '@share
 import { type AppConfig, normalizeConfig, normalizeIntegrations, normalizeTracking } from '@storage/config'
 import { JsonStore } from '@storage/json-store'
 import { normalizeGame } from '@game/game'
+import { buildPayload } from '@game/friends'
 import { normalizeActivity } from '@tracker/activity-log'
 import { dayKey } from '@tracker/day'
 import { type ForegroundSource, createForegroundSource } from '@tracker/foreground'
@@ -19,6 +20,7 @@ import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsW
 import { GameController } from './game-controller'
 import { Integrations, newToken } from './integrations'
 import { obsSource } from './obs'
+import { setupFriends } from './friends'
 import { obsRoutes } from '../integrations/obs-overlay'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
@@ -30,6 +32,10 @@ let tray: AppTray | null = null
 let overlay: OverlayWindow | null = null
 let tracker: Tracker | null = null
 let integrations: Integrations | null = null
+
+// Dev : DEVPET_USER_DATA=<dossier> lance une instance à part, avec ses propres données (tests sans
+// toucher à la vraie partie, même si l'app installée tourne). Ignoré dans l'app installée.
+if (!app.isPackaged && process.env.DEVPET_USER_DATA) app.setPath('userData', process.env.DEVPET_USER_DATA)
 
 // Un seul Devpet à la fois : une 2e instance se contente de réafficher le pet de la 1re.
 if (!app.requestSingleInstanceLock()) {
@@ -169,6 +175,30 @@ async function bootstrap(): Promise<void> {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   ipcMain.handle(APP_IPC.getStatus, () => trk.status())
+  // ─── Classement entre amis (opt-in : rien n'est envoyé sans compte) ───────────────────────
+  const friends = setupFriends({
+    userData,
+    payload: () => {
+      const view = game.view()
+      const look = game.appearance()
+      return buildPayload({
+        days: trk.data.days,
+        todayKey: dayKey(new Date()),
+        streak: view.streak.current,
+        level: view.level.level,
+        stage: look.stage,
+        cosmetics: look.cosmetics
+      })
+    },
+    broadcast: (status) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.friends, status),
+    notifyRequest: (username) => {
+      if (!config.notifications || !Notification.isSupported()) return
+      const n = new Notification({ title: 'New friend request', body: `${username} wants to be your friend on Devpet.`, silent: true })
+      n.on('click', () => openStatsWindow('Friends'))
+      n.show()
+    }
+  })
+
   ipcMain.handle(APP_IPC.getGame, () => game.view())
   ipcMain.handle(APP_IPC.buy, (_e, id: unknown) => (typeof id === 'string' ? game.buy(id) : { ok: false }))
   ipcMain.handle(APP_IPC.equip, (_e, slot: unknown, id: unknown) =>
@@ -212,7 +242,7 @@ async function bootstrap(): Promise<void> {
       updateConfig({ trackingPaused: paused })
       trk.setPaused(paused)
     },
-    openStats: openStatsWindow,
+    openStats: () => openStatsWindow(),
     openSettings: openSettingsWindow,
     quit: () => app.quit()
   })
@@ -230,6 +260,7 @@ async function bootstrap(): Promise<void> {
   // tracker.stop() arrête aussi le hook clavier (sinon le process peut ne pas se terminer).
   app.on('before-quit', () => {
     void integrations?.stop()
+    friends.stop()
     tracker?.stop()
     game.save()
     activityStore.flushSync()

@@ -1,12 +1,13 @@
-// Fenêtre de stats (React) : Today (direct), Week (récap hebdo), Pet, Shop, Achievements.
+// Fenêtre de stats (React) : Today (direct), Week (récap hebdo), Pet, Shop, Achievements, Friends.
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveStatus } from '@shared/activity'
 import { formatDuration } from '@shared/format'
 import type { GameView } from '@shared/game'
-import { useLiveStatus } from '../ui/hooks'
+import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
 import { Bars } from './Bars'
+import { FriendsTab } from './FriendsTab'
 import { AchievementsTab, PetTab, ShopTab } from './GameTabs'
 import { Stat, Week } from './Week'
 
@@ -20,7 +21,7 @@ const STATE_LABEL: Record<LiveStatus['state'], string> = {
 /** La journée de code commence à 4 h : on affiche les heures dans cet ordre. */
 const HOUR_ORDER = Array.from({ length: 24 }, (_, i) => (i + 4) % 24)
 
-const TABS = ['Today', 'Week', 'Pet', 'Shop', 'Achievements'] as const
+const TABS = ['Today', 'Week', 'Pet', 'Shop', 'Achievements', 'Friends'] as const
 type Tab = (typeof TABS)[number]
 
 /** id d'app → nom affiché (les stats sont stockées par id). */
@@ -55,6 +56,16 @@ function StatsApp(): React.JSX.Element {
   // Ouvrir la fenêtre sur un onglet précis : stats/index.html#Shop
   const initial = TABS.find((t) => t === decodeURIComponent(location.hash.slice(1))) ?? 'Today'
   const [tab, setTab] = useState<Tab>(initial)
+  const friends = useFriends()
+  // Le main peut demander un onglet (ex. clic sur la notification d'une demande d'ami).
+  useEffect(
+    () =>
+      window.devpetApp.onOpenTab((t) => {
+        const found = TABS.find((x) => x === t)
+        if (found) setTab(found)
+      }),
+    []
+  )
   if (!status || !game) return <p className="muted">Loading…</p>
   return (
     <>
@@ -69,6 +80,11 @@ function StatsApp(): React.JSX.Element {
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
             {t}
+            {t === 'Friends' && (friends?.incomingRequests ?? 0) > 0 && (
+              <span className="count" title="Friend requests">
+                {friends!.incomingRequests}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -78,6 +94,7 @@ function StatsApp(): React.JSX.Element {
       {tab === 'Pet' && <PetTab game={game} />}
       {tab === 'Shop' && <ShopTab game={game} />}
       {tab === 'Achievements' && <AchievementsTab game={game} />}
+      {tab === 'Friends' && <FriendsTab />}
     </>
   )
 }

@@ -4,6 +4,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { APP_IPC, type DevpetAppApi } from '@shared/ipc'
 import type { LiveStatus } from '@shared/activity'
 import type { GameView } from '@shared/game'
+import type { FriendsStatus } from '@shared/friends'
 
 const api: DevpetAppApi = {
   getSettings: () => ipcRenderer.invoke(APP_IPC.getSettings),
@@ -26,7 +27,28 @@ const api: DevpetAppApi = {
   buy: (itemId) => ipcRenderer.invoke(APP_IPC.buy, String(itemId)),
   equip: (slot, itemId) => ipcRenderer.invoke(APP_IPC.equip, String(slot), itemId === null ? null : String(itemId)),
   getHistory: (days) => ipcRenderer.invoke(APP_IPC.getHistory, Number(days)),
-  setNotifications: (enabled) => ipcRenderer.invoke(APP_IPC.setNotifications, enabled === true)
+  setNotifications: (enabled) => ipcRenderer.invoke(APP_IPC.setNotifications, enabled === true),
+  getFriends: () => ipcRenderer.invoke(APP_IPC.getFriends),
+  onFriends: (callback) => {
+    const listener = (_e: IpcRendererEvent, s: FriendsStatus): void => callback(s)
+    ipcRenderer.on(APP_IPC.friends, listener)
+    return () => ipcRenderer.off(APP_IPC.friends, listener)
+  },
+  friendsSignUp: (email, password, username) =>
+    ipcRenderer.invoke(APP_IPC.friendsSignUp, String(email), String(password), String(username)),
+  friendsSignIn: (email, password) => ipcRenderer.invoke(APP_IPC.friendsSignIn, String(email), String(password)),
+  friendsSignOut: () => ipcRenderer.invoke(APP_IPC.friendsSignOut),
+  friendsDelete: () => ipcRenderer.invoke(APP_IPC.friendsDelete),
+  getLeaderboard: () => ipcRenderer.invoke(APP_IPC.getLeaderboard),
+  onOpenTab: (callback) => {
+    const listener = (_e: IpcRendererEvent, tab: string): void => callback(String(tab))
+    ipcRenderer.on(APP_IPC.openTab, listener)
+    return () => ipcRenderer.off(APP_IPC.openTab, listener)
+  },
+  getFriendList: () => ipcRenderer.invoke(APP_IPC.getFriendList),
+  addFriend: (username) => ipcRenderer.invoke(APP_IPC.addFriend, String(username)),
+  respondFriend: (requesterId, accept) => ipcRenderer.invoke(APP_IPC.respondFriend, String(requesterId), accept === true),
+  removeFriend: (userId) => ipcRenderer.invoke(APP_IPC.removeFriend, String(userId))
 }
 
 contextBridge.exposeInMainWorld('devpetApp', api)

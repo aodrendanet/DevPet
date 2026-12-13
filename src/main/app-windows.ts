@@ -1,6 +1,7 @@
 // Fenêtres "app" classiques (stats, réglages) : une instance de chacune au maximum.
 // Rouvrir depuis le tray remet la fenêtre existante au premier plan.
 import { BrowserWindow } from 'electron'
+import { APP_IPC } from '@shared/ipc'
 import { type PageName, loadPage, lockNavigation, preloadPath, secureWebPreferences } from './pages'
 
 type AppPage = Extract<PageName, 'stats' | 'settings'>
@@ -12,11 +13,13 @@ const SIZES: Record<AppPage, { width: number; height: number; title: string }> =
 
 const open = new Map<AppPage, BrowserWindow>()
 
-export function openAppWindow(page: AppPage): void {
+/** `tab` : onglet à afficher (ex. 'Friends'), y compris si la fenêtre est déjà ouverte. */
+export function openAppWindow(page: AppPage, tab?: string): void {
   const existing = open.get(page)
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore()
     existing.focus()
+    if (tab) existing.webContents.send(APP_IPC.openTab, tab)
     return
   }
   const { width, height, title } = SIZES[page]
@@ -41,10 +44,10 @@ export function openAppWindow(page: AppPage): void {
   win.once('ready-to-show', () => win.show())
   win.on('closed', () => open.delete(page))
   open.set(page, win)
-  void loadPage(win, page)
+  void loadPage(win, page, tab)
 }
 
-export const openStatsWindow = (): void => openAppWindow('stats')
+export const openStatsWindow = (tab?: string): void => openAppWindow('stats', tab)
 export const openSettingsWindow = (): void => openAppWindow('settings')
 
 /** Envoie un message à toutes les fenêtres app ouvertes (aucune ouverte → aucun coût). */

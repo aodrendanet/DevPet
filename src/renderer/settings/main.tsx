@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import type { CodeApp } from '@shared/activity'
 import type { AppSettings } from '@shared/ipc'
 import type { TrackingSettings } from '@shared/types'
-import { useLiveStatus } from '../ui/hooks'
+import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
 
 const splitPatterns = (text: string): string[] =>
@@ -129,6 +129,8 @@ function SettingsApp(): React.JSX.Element {
         </div>
       </section>
 
+      <Friends />
+
       <Integrations settings={settings} onChange={setSettings} />
 
       <section className="panel">
@@ -136,10 +138,51 @@ function SettingsApp(): React.JSX.Element {
         <p className="small" style={{ margin: 0 }}>
           Devpet counts <em>how many</em> keys and clicks you make, never <em>which</em> ones, and only listens while a
           code app is in front. It never reads window titles or commit messages; it only opens a new file to count its
-          lines. Only durations and counters are saved, on this computer, and nothing is sent anywhere.
+          lines. Only durations and counters are saved, on this computer. Nothing is sent anywhere unless you create a
+          Friends account: then only your weekly totals (coding time, commits), streak, level and pet look are shared.
         </p>
       </section>
     </>
+  )
+}
+
+function Friends(): React.JSX.Element | null {
+  const status = useFriends()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  if (!status?.configured) return null
+  const remove = async (): Promise<void> => {
+    if (!window.confirm('Delete your Friends account? Your entry disappears from the leaderboard. Your local stats stay.'))
+      return
+    setBusy(true)
+    const result = await window.devpetApp.friendsDelete()
+    setBusy(false)
+    setError(result.ok ? null : result.error)
+  }
+  return (
+    <section className="panel">
+      <h2>Friends</h2>
+      {status.signedIn ? (
+        <>
+          <div className="row">
+            <span className="grow small">
+              Signed in as <strong>{status.username}</strong> <span className="muted">({status.email})</span>
+            </span>
+            <button disabled={busy} onClick={() => void window.devpetApp.friendsSignOut()}>
+              Sign out
+            </button>
+            <button className="link" disabled={busy} onClick={() => void remove()}>
+              Delete account
+            </button>
+          </div>
+          {(error ?? status.error) && <p className="warn small">{error ?? status.error}</p>}
+        </>
+      ) : (
+        <p className="small" style={{ margin: 0 }}>
+          Not signed in. Create an account in <strong>Stats → Friends</strong> to join the leaderboard.
+        </p>
+      )}
+    </section>
   )
 }
 

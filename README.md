@@ -19,6 +19,24 @@ Debug de la fenêtre du pet : `DEVPET_DEVTOOLS=1 npm run dev` ouvre ses DevTools
 sont aussi relayées dans le terminal. `DEVPET_OPEN=stats,settings npm run dev` ouvre directement
 ces fenêtres au démarrage.
 
+## Créer l'application Windows (.exe)
+
+```bash
+npm run dist        # sous PowerShell bloqué : npm.cmd run dist
+```
+
+Résultat dans `dist/` :
+
+- `Devpet-Setup-<version>.exe` : **installeur**. Double-clic → installé pour ton compte (sans droits
+  admin) dans `%LOCALAPPDATA%\Programs\Devpet`, avec raccourcis Bureau et menu Démarrer, puis lancé.
+  Désinstallation : Paramètres Windows → Applications. Tes données (`%APPDATA%\devpet`) sont gardées.
+- `win-unpacked/Devpet.exe` : la même app **sans installation** (tout le dossier `win-unpacked` est
+  nécessaire, pas l'exe seul).
+
+L'exe n'est pas signé : au premier lancement, Windows SmartScreen peut afficher « Windows a protégé
+votre ordinateur » → **Informations complémentaires → Exécuter quand même**.
+L'icône vient du pet : `npm run gen:icon` la régénère après un changement de spritesheet.
+
 ## Comment le pet vit sur le bureau
 
 Le pet a sa **propre petite fenêtre** transparente (à peine plus grande que lui), toujours au premier
@@ -131,6 +149,22 @@ tu codes, dort quand tu es absent) et tes stats du jour, sur fond transparent.
   Ne montre pas l'URL à l'écran (elle contient le jeton) ; **Regenerate token** l'invalide.
 - Coût nul quand OBS est fermé : c'est la page qui interroge l'app (toutes les 2 s).
 
+## Classement entre amis
+
+Onglet **Stats → Friends** : chacun crée un compte (pseudo, email, mot de passe), ajoute ses
+amis **par pseudo** ; l'autre **accepte ou refuse** la demande (notification Windows + compteur
+sur l'onglet). Le classement de la semaine (lundi → dimanche, trié par temps de code puis
+commits) ne montre que **toi et tes amis acceptés**, avec le pet de chacun. On peut annuler une
+demande envoyée ou retirer un ami. Opt-in : sans compte, rien n'est envoyé. Avec un compte, seuls partent les totaux de la semaine (temps de code,
+commits), la série, le niveau et l'apparence du pet — toutes les 15 min s'ils ont changé.
+
+Serveur : un projet **Supabase gratuit** à toi, branché au build. Mise en place (une fois,
+~5 min) : [supabase/README.md](supabase/README.md). Session de connexion enregistrée chiffrée
+(`friends-session.bin`, clé du compte Windows). Déconnexion et suppression du compte dans Settings.
+
+Dev : `DEVPET_USER_DATA=<dossier> npm run dev` lance une instance séparée avec ses propres
+données (utile quand l'app installée tourne déjà).
+
 ## Hors périmètre (et pourquoi)
 
 - **Hackatime** : son API attend des « heartbeats » par fichier, envoyés par les plugins
@@ -138,9 +172,6 @@ tu codes, dort quand tu es absent) et tes stats du jour, sur fond transparent.
   un plugin déjà installé compterait ton temps deux fois. Pour Hackatime, installe le plugin
   WakaTime de ton éditeur et pointe-le vers Hackatime (procédure sur leur site) : il fonctionne
   à côté de Devpet sans conflit.
-- **Pets d'amis et classement** : il faudrait un serveur pour échanger les scores, or Devpet
-  fonctionne sans serveur et n'envoie rien. À faire plus tard, si besoin, avec un petit
-  serveur dédié et un échange opt-in des seuls totaux.
 
 ## Remplacer le pet
 
@@ -212,5 +243,6 @@ src/
   shared/    types et canaux IPC communs main/renderer
   tracker/   détection d'activité : règles pures (testées) + collecteurs système
   game/      règles de jeu pures : humeur du pet (Phase 3), récompenses (Phase 4)
-  integrations/ serveur HTTP local (127.0.0.1) : événements de build, overlay OBS (pages servies)
+  integrations/ serveur HTTP local (builds, overlay OBS), service du classement entre amis
+supabase/    schéma SQL du classement (à coller dans Supabase) + guide de mise en place
 ```

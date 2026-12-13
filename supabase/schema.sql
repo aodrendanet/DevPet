@@ -1,0 +1,253 @@
+-- Devpet — classement entre amis (Supabase).
+-- À coller UNE fois dans Supabase → SQL Editor → Run (relançable sans risque pour une mise à jour).
+--
+-- Ce qui est stocké par joueur : un pseudo, et les totaux de la SEMAINE (temps de code, commits),
+-- la série, le niveau, le stade du pet et ses cosmétiques. Rien d'autre (ni apps, ni langages,
+-- ni dossiers, ni frappes). L'email et le mot de passe sont gérés par Supabase Auth.
+--
+-- Amis : on envoie une demande par pseudo, l'autre accepte ou refuse. Chacun ne voit QUE ses
+-- amis acceptés dans le classement (et le pseudo des gens avec qui il a une demande en cours).
+--
+-- Sécurité :
+--   - chaque joueur ne peut écrire QUE sa ligne (Row Level Security) ;
+--   - les amitiés ne se modifient que par les fonctions ci-dessous (pas d'écriture directe) :
+--     impossible d'accepter à la place de l'autre ou de s'ajouter de force ;
+--   - anti-triche côté serveur : une valeur ne peut pas monter plus vite que le temps réel écoulé.
+
+-- ─── Tables ────────────────────────────────────────────────────────────────────────────────
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  username text not null check (username ~ '^[A-Za-z0-9_]{3,20}$'),
+  created_at timestamptz not null default now()
+);
+-- Pseudo unique sans tenir compte des majuscules ("Alex" et "alex" sont le même).
+create unique index if not exists profiles_username_lower on public.profiles (lower(username));
+
+create table if not exists public.stats (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  -- Lundi de la semaine comptée (semaines du lundi au dimanche, journée qui commence à 4 h).
+  week_key date not null check (extract(isodow from week_key) = 1),
+  week_seconds integer not null default 0,
+  week_commits integer not null default 0,
+  streak integer not null default 0,
+  level integer not null default 1,
+  stage smallint not null default 1,
+  cosmetics text[] not null default '{}',
+  updated_at timestamptz not null default now()
+);
+
+-- Une ligne par paire de joueurs : 'pending' (demande envoyée par requester) ou 'accepted'.
+-- Refuser, annuler ou retirer un ami = supprimer la ligne.
+create table if not exists public.friendships (
+  requester uuid not null references public.profiles (id) on delete cascade,
+  addressee uuid not null references public.profiles (id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'accepted')),
+  created_at timestamptz not null default now(),
+  primary key (requester, addressee),
+  check (requester <> addressee)
+);
+-- Une seule ligne par paire, quel que soit le sens de la demande.
+create unique index if not exists friendships_pair
+  on public.friendships (least(requester, addressee), greatest(requester, addressee));
+create index if not exists friendships_addressee on public.friendships (addressee);
+
+-- ─── Anti-triche et bornes ─────────────────────────────────────────────────────────────────
+create or replace function public.stats_guard() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  elapsed double precision;
+  today date := (now() at time zone 'utc')::date;
+begin
+  -- Semaine plausible : ni future, ni vieille de plus de 2 semaines.
+  if new.week_key > today + 1 or new.week_key < today - 14 then
+    raise exception 'week_key out of range';
+  end if;
+  if exists (select 1 from unnest(new.cosmetics) c where c !~ '^[a-z0-9-]{1,32}$') then
+    raise exception 'invalid cosmetic id';
+  end if;
+
+  new.week_seconds := greatest(0, least(new.week_seconds, 7 * 16 * 3600));
+  new.week_commits := greatest(0, least(new.week_commits, 5000));
+  new.streak := greatest(0, least(new.streak, 100000));
+  new.level := greatest(1, least(new.level, 10000));
+  new.stage := greatest(1, least(new.stage, 4));
+  new.cosmetics := new.cosmetics[1:3];
+
+  if tg_op = 'UPDATE' then
+    new.user_id := old.user_id;
+    elapsed := extract(epoch from now() - old.updated_at);
+    -- Le temps de code ne peut pas monter plus vite que l'horloge (+ 5 min de marge).
+    if new.week_key = old.week_key then
+      new.week_seconds := least(new.week_seconds, old.week_seconds + ceil(elapsed)::integer + 300);
+    end if;
+    -- La série ne gagne pas plus d'un jour par jour écoulé.
+    new.streak := least(new.streak, old.streak + ceil(elapsed / 86400)::integer + 1);
+  end if;
+  if tg_op = 'INSERT' or new.week_key <> old.week_key then
+    -- Nouvelle semaine : pas plus de temps que depuis son début (1 jour de marge pour les fuseaux).
+    elapsed := extract(epoch from now() - ((new.week_key - 1)::timestamp at time zone 'utc'));
+    new.week_seconds := least(new.week_seconds, greatest(0, ceil(elapsed)::integer));
+  end if;
+
+  new.updated_at := now();
+  return new;
+end $$;
+
+drop trigger if exists stats_guard on public.stats;
+create trigger stats_guard before insert or update on public.stats
+  for each row execute function public.stats_guard();
+
+-- ─── Création du profil à l'inscription (le pseudo vient des métadonnées du compte) ─────
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.profiles (id, username) values (new.id, new.raw_user_meta_data ->> 'username');
+  return new;
+end $$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ─── Fonctions appelables par l'app ────────────────────────────────────────────────────────
+-- Pseudo libre ? (appelable avant d'avoir un compte, pour un message d'erreur clair)
+create or replace function public.username_available(name text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select name ~ '^[A-Za-z0-9_]{3,20}$'
+     and not exists (select 1 from public.profiles where lower(username) = lower(name));
+$$;
+
+-- Envoyer une demande d'ami par pseudo. Renvoie 'sent', ou 'accepted' si l'autre nous avait
+-- déjà demandé (les deux veulent être amis : c'est fait).
+create or replace function public.send_friend_request(friend_username text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  target uuid;
+  existing public.friendships;
+begin
+  if me is null then raise exception 'Not signed in.'; end if;
+  select id into target from public.profiles where lower(username) = lower(trim(friend_username));
+  if target is null then raise exception 'No player named "%".', trim(friend_username); end if;
+  if target = me then raise exception 'That''s you!'; end if;
+  select * into existing from public.friendships
+    where (requester = me and addressee = target) or (requester = target and addressee = me);
+  if found then
+    if existing.status = 'accepted' then raise exception 'You are already friends.'; end if;
+    if existing.requester = me then raise exception 'Request already sent. Waiting for an answer.'; end if;
+    update public.friendships set status = 'accepted' where requester = target and addressee = me;
+    return 'accepted';
+  end if;
+  if (select count(*) from public.friendships where requester = me and status = 'pending') >= 50 then
+    raise exception 'Too many pending requests. Wait for some answers first.';
+  end if;
+  insert into public.friendships (requester, addressee) values (me, target);
+  return 'sent';
+end $$;
+
+-- Répondre à une demande reçue : accepter, ou refuser (la demande disparaît).
+create or replace function public.respond_friend_request(requester_id uuid, accept boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if accept then
+    update public.friendships set status = 'accepted'
+      where requester = requester_id and addressee = auth.uid() and status = 'pending';
+  else
+    delete from public.friendships
+      where requester = requester_id and addressee = auth.uid() and status = 'pending';
+  end if;
+  if not found then raise exception 'This request no longer exists.'; end if;
+end $$;
+
+-- Retirer un ami, ou annuler une demande envoyée.
+create or replace function public.remove_friend(friend_id uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from public.friendships
+   where (requester = auth.uid() and addressee = friend_id) or (requester = friend_id and addressee = auth.uid());
+$$;
+
+-- Ma liste : amis, demandes reçues et envoyées.
+create or replace function public.list_friends()
+returns table (user_id uuid, username text, status text, outgoing boolean, since timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select p.id, p.username, f.status, f.requester = auth.uid(), f.created_at
+    from public.friendships f
+    join public.profiles p
+      on p.id = case when f.requester = auth.uid() then f.addressee else f.requester end
+   where auth.uid() in (f.requester, f.addressee)
+   order by lower(p.username);
+$$;
+
+-- Supprimer son compte et toutes ses données.
+create or replace function public.delete_my_account() returns void
+language sql security definer set search_path = '' as $$
+  delete from auth.users where id = auth.uid();
+$$;
+
+-- ─── Droits ────────────────────────────────────────────────────────────────────────────────
+-- Supabase donne par défaut tous les droits aux rôles anon/authenticated : on repart de zéro.
+revoke all on public.profiles, public.stats, public.friendships from anon, authenticated;
+grant select, update (username) on public.profiles to authenticated;
+grant select, insert, update on public.stats to authenticated;
+-- Lecture seule (utilisée par les règles de visibilité) ; écritures via les fonctions.
+grant select on public.friendships to authenticated;
+
+revoke all on function public.stats_guard() from public, anon, authenticated;
+revoke all on function public.handle_new_user() from public, anon, authenticated;
+revoke all on function public.username_available(text) from public, anon, authenticated;
+grant execute on function public.username_available(text) to anon, authenticated;
+revoke all on function public.delete_my_account() from public, anon, authenticated;
+grant execute on function public.delete_my_account() to authenticated;
+revoke all on function public.send_friend_request(text) from public, anon, authenticated;
+grant execute on function public.send_friend_request(text) to authenticated;
+revoke all on function public.respond_friend_request(uuid, boolean) from public, anon, authenticated;
+grant execute on function public.respond_friend_request(uuid, boolean) to authenticated;
+revoke all on function public.remove_friend(uuid) from public, anon, authenticated;
+grant execute on function public.remove_friend(uuid) to authenticated;
+revoke all on function public.list_friends() from public, anon, authenticated;
+grant execute on function public.list_friends() to authenticated;
+
+alter table public.profiles enable row level security;
+alter table public.stats enable row level security;
+alter table public.friendships enable row level security;
+
+-- Profils visibles : le sien, et ceux des gens avec qui on a une amitié ou une demande en cours.
+drop policy if exists "members read profiles" on public.profiles;
+drop policy if exists "read own and related profiles" on public.profiles;
+create policy "read own and related profiles" on public.profiles
+  for select to authenticated using (
+    id = (select auth.uid())
+    or exists (
+      select 1 from public.friendships f
+       where (f.requester = (select auth.uid()) and f.addressee = profiles.id)
+          or (f.addressee = (select auth.uid()) and f.requester = profiles.id)
+    )
+  );
+drop policy if exists "own profile update" on public.profiles;
+create policy "own profile update" on public.profiles
+  for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+
+-- Classement : ses propres stats et celles de ses amis ACCEPTÉS, rien d'autre.
+drop policy if exists "members read stats" on public.stats;
+drop policy if exists "read own and friends stats" on public.stats;
+create policy "read own and friends stats" on public.stats
+  for select to authenticated using (
+    user_id = (select auth.uid())
+    or exists (
+      select 1 from public.friendships f
+       where f.status = 'accepted'
+         and ((f.requester = (select auth.uid()) and f.addressee = stats.user_id)
+           or (f.addressee = (select auth.uid()) and f.requester = stats.user_id))
+    )
+  );
+
+-- Amitiés : on ne voit que celles qui nous concernent.
+drop policy if exists "read own friendships" on public.friendships;
+create policy "read own friendships" on public.friendships
+  for select to authenticated using ((select auth.uid()) in (requester, addressee));
+drop policy if exists "own stats insert" on public.stats;
+create policy "own stats insert" on public.stats
+  for insert to authenticated with check (user_id = (select auth.uid()));
+drop policy if exists "own stats update" on public.stats;
+create policy "own stats update" on public.stats
+  for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));

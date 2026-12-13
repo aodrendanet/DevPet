@@ -8,10 +8,10 @@ export type PageName = 'overlay' | 'stats' | 'settings'
  * En dev, electron-vite sert le renderer via un serveur Vite (rechargement à chaud) et nous
  * donne son URL dans ELECTRON_RENDERER_URL. En prod, on charge les fichiers buildés.
  */
-export function loadPage(win: BrowserWindow, page: PageName): Promise<void> {
+export function loadPage(win: BrowserWindow, page: PageName, hash?: string): Promise<void> {
   const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (devUrl) return win.loadURL(`${devUrl}/${page}/index.html`)
-  return win.loadFile(join(import.meta.dirname, `../renderer/${page}/index.html`))
+  if (devUrl) return win.loadURL(`${devUrl}/${page}/index.html${hash ? `#${encodeURIComponent(hash)}` : ''}`)
+  return win.loadFile(join(import.meta.dirname, `../renderer/${page}/index.html`), hash ? { hash } : undefined)
 }
 
 export const preloadPath = (name: string): string => join(import.meta.dirname, `../preload/${name}.cjs`)

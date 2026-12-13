@@ -1,5 +1,6 @@
 // Contrat IPC entre main et renderer : noms de canaux + forme de l'API exposée par le preload.
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
+import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard } from './friends'
 import type { DayStats, LiveStatus } from './activity'
 import type { GameView, PetAppearance } from './game'
 import type { PetMood, PetReaction } from './mood'
@@ -74,7 +75,24 @@ export const APP_IPC = {
   /** invoke : historique des N derniers jours (fenêtre de stats : semaine, récap). */
   getHistory: 'app:get-history',
   /** invoke : réglages divers (notifications). */
-  setNotifications: 'app:set-notifications'
+  setNotifications: 'app:set-notifications',
+  /** invoke : état du compte "Friends". */
+  getFriends: 'app:get-friends',
+  /** main → renderer : l'état du compte a changé (connexion, synchro, erreur). */
+  friends: 'app:friends',
+  friendsSignUp: 'app:friends-sign-up',
+  friendsSignIn: 'app:friends-sign-in',
+  friendsSignOut: 'app:friends-sign-out',
+  friendsDelete: 'app:friends-delete',
+  /** invoke : classement de la semaine (soi + amis acceptés). */
+  getLeaderboard: 'app:get-leaderboard',
+  /** main → renderer : afficher tel onglet (fenêtre stats déjà ouverte). */
+  openTab: 'app:open-tab',
+  /** invoke : amis et demandes en cours. */
+  getFriendList: 'app:get-friend-list',
+  addFriend: 'app:add-friend',
+  respondFriend: 'app:respond-friend',
+  removeFriend: 'app:remove-friend'
 } as const
 
 export type Slot = 'head' | 'face' | 'neck'
@@ -105,4 +123,17 @@ export interface DevpetAppApi {
   /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
   getHistory(days: number): Promise<Record<string, DayStats>>
   setNotifications(enabled: boolean): Promise<AppSettings>
+  getFriends(): Promise<FriendsStatus>
+  onFriends(callback: (status: FriendsStatus) => void): () => void
+  friendsSignUp(email: string, password: string, username: string): Promise<FriendsResult>
+  friendsSignIn(email: string, password: string): Promise<FriendsResult>
+  friendsSignOut(): Promise<FriendsStatus>
+  friendsDelete(): Promise<FriendsResult>
+  getLeaderboard(): Promise<Leaderboard | { error: string }>
+  onOpenTab(callback: (tab: string) => void): () => void
+  getFriendList(): Promise<FriendEntry[] | { error: string }>
+  addFriend(username: string): Promise<FriendsResult>
+  respondFriend(requesterId: string, accept: boolean): Promise<FriendsResult>
+  /** Retirer un ami ou annuler une demande envoyée. */
+  removeFriend(userId: string): Promise<FriendsResult>
 }

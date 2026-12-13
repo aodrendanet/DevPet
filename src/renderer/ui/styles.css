@@ -77,6 +77,8 @@ section.panel {
 }
 
 input[type='text'],
+input[type='email'],
+input[type='password'],
 input[type='number'] {
   background: var(--panel-2);
   border: 1px solid var(--line);
@@ -426,4 +428,112 @@ button.link:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 14px;
+}
+
+/* ─── Friends ─────────────────────────────────────────────────────────────────────────── */
+.account-form {
+  display: grid;
+  gap: 10px;
+  max-width: 360px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.account-form input {
+  font-size: 14px;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.leaderboard {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.leaderboard li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.leaderboard li + li {
+  margin-top: 4px;
+}
+
+.leaderboard li.me {
+  background: var(--panel-2);
+  outline: 1px solid var(--accent);
+}
+
+.leaderboard .rank {
+  width: 32px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.leaderboard .who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.leaderboard .name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.leaderboard .time {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.friend-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.friend-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.friend-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+section.panel.requests {
+  border-color: var(--accent-2);
+}
+
+.tabs .count {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-2);
+  color: #1d1b26;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
 }
