@@ -1,0 +1,28 @@
+{
+  "name": "devpet",
+  "version": "0.1.0",
+  "description": "A desktop pet that rewards real coding time",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "test": "node scripts/vitest.mjs run",
+    "test:watch": "node scripts/vitest.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.test.json",
+    "gen:sprites": "tsx scripts/gen-placeholder-sprites.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/pngjs": "^6.0.5",
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "pngjs": "^7.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
+  }
+}

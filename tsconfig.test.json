@@ -1,0 +1,17 @@
+{
+  // Tests : logique pure de pet/ et storage/, exécutée sous Node par Vitest.
+  // Seul endroit où DOM (types de pet/) et Node (fs, os pour les fichiers temporaires) cohabitent.
+  "extends": "./tsconfig.web.json",
+  "compilerOptions": {
+    "outDir": "node_modules/.tsbuild/test",
+    "types": ["node", "vite/client"],
+    "paths": {
+      "@shared/*": ["./src/shared/*"],
+      "@pet/*": ["./src/pet/*"],
+      "@storage/*": ["./src/storage/*"],
+      "@assets/*": ["./assets/*"]
+    }
+  },
+  "include": ["src/**/*.test.ts", "src/pet/**/*.ts", "src/storage/**/*.ts", "src/shared/**/*.ts"],
+  "exclude": []
+}

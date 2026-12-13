@@ -1,0 +1,47 @@
+// Icône dans la zone de notification (à côté de l'horloge) + son menu.
+// Le tray ne connaît pas l'état de l'app : il lit et modifie via les callbacks qu'on lui passe,
+// et `refresh()` reconstruit le menu quand l'état change (libellés, case cochée).
+import { Menu, Tray, nativeImage } from 'electron'
+
+export interface TrayActions {
+  isPetVisible(): boolean
+  setPetVisible(visible: boolean): void
+  isTrackingPaused(): boolean
+  setTrackingPaused(paused: boolean): void
+  openStats(): void
+  quit(): void
+}
+
+export interface AppTray {
+  refresh(): void
+  destroy(): void
+}
+
+export function createTray(iconPath: string, actions: TrayActions): AppTray {
+  const tray = new Tray(nativeImage.createFromPath(iconPath))
+  tray.setToolTip('Devpet')
+
+  const refresh = (): void => {
+    const visible = actions.isPetVisible()
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: visible ? 'Hide pet' : 'Show pet', click: () => actions.setPetVisible(!visible) },
+        {
+          label: 'Pause tracking',
+          type: 'checkbox',
+          checked: actions.isTrackingPaused(),
+          click: (item) => actions.setTrackingPaused(item.checked)
+        },
+        { label: 'Open stats…', click: () => actions.openStats() },
+        { type: 'separator' },
+        { label: 'Quit Devpet', click: () => actions.quit() }
+      ])
+    )
+  }
+
+  // Sous Windows, le menu ne s'ouvre qu'au clic droit par défaut : on l'ouvre aussi au clic gauche.
+  tray.on('click', () => tray.popUpContextMenu())
+  refresh()
+
+  return { refresh, destroy: () => tray.destroy() }
+}

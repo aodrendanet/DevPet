@@ -1,0 +1,9 @@
+{
+  // Trois projets TypeScript, parce que les mondes n'ont pas les mêmes API :
+  //  - tsconfig.node.json : main, preload, storage, scripts (API Node, pas de DOM)
+  //  - tsconfig.web.json  : renderer et pet/ (API DOM, pas de Node)
+  //  - tsconfig.test.json : tests Vitest (logique pure, exécutée sous Node)
+  // Ainsi, un `document` dans le main ou un `fs` dans le renderer est une erreur de compilation.
+  "files": [],
+  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }, { "path": "./tsconfig.test.json" }]
+}

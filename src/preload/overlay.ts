@@ -1,0 +1,24 @@
+// Preload de l'overlay : le SEUL pont entre la page (non fiable par principe) et Electron.
+// Avec contextIsolation + sandbox, la page n'a accès ni à Node ni à ipcRenderer : elle ne voit
+// que ces fonctions, aux arguments contrôlés.
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { IPC, type DevpetOverlayApi } from '@shared/ipc'
+import type { Rect } from '@shared/types'
+
+/** Abonnement à un message main → renderer, avec désabonnement. */
+function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
+  const listener = (_e: IpcRendererEvent, value: T): void => callback(value)
+  ipcRenderer.on(channel, listener)
+  return () => ipcRenderer.off(channel, listener)
+}
+
+const api: DevpetOverlayApi = {
+  setInteractive: (interactive) => ipcRenderer.send(IPC.setInteractive, interactive === true),
+  // On ne transmet que les 4 champs attendus (pas d'objet arbitraire venant de la page).
+  place: ({ x, y, width, height }: Rect) => ipcRenderer.send(IPC.place, { x, y, width, height }),
+  getInitialState: () => ipcRenderer.invoke(IPC.getInitialState),
+  onVisibility: (callback) => subscribe<unknown>(IPC.visibility, (v) => callback(v === true)),
+  onWorkArea: (callback) => subscribe<Rect>(IPC.workArea, callback)
+}
+
+contextBridge.exposeInMainWorld('devpet', api)
