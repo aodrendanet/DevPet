@@ -211,7 +211,14 @@ Les 6 animations ci-dessus sont obligatoires. Celles des humeurs sont **facultat
 `type`, `sleep`, `happy`, `sad` et `panic`. Si elles manquent, le pet utilise une animation de
 repli (`sit`, `idle` ou `walk`). Une erreur dans le JSON est signalée en clair au démarrage.
 Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
-`npm run gen:sprites` régénère le placeholder (⚠ écrase le PNG et le JSON).
+`npm run gen:sprites` régénère le pet par défaut, un petit scarabée dont les bouts d'antennes
+changent à chaque évolution (⚠ écrase le PNG et le JSON).
+
+**Interface** : les fenêtres Stats et Settings suivent le style pixel art du pet. Les icônes sont
+dessinées à la main sur des grilles 9×9 dans `src/renderer/ui/icons.ts` (une lettre = une
+couleur). Les décors de l'onglet Pet et de la cabine d'essayage sont générés par
+`npm run gen:ui` (`assets/ui/room.png`, `closet.png`). Titres et chiffres sont en Jersey 10,
+une police libre (SIL OFL 1.1, licence dans `src/renderer/ui/fonts/`).
 
 **Évolutions et cosmétiques** : des PNG facultatifs **sur exactement la même grille** que la
 spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le corps :

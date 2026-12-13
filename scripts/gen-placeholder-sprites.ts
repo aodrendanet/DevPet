@@ -1,4 +1,4 @@
-// Génère le pet placeholder (un petit blob en pixel art) + l'icône du tray.
+// Génère le pet placeholder (un petit scarabée en pixel art) + l'icône du tray.
 //   npm run gen:sprites
 //
 // Sorties :
@@ -67,7 +67,12 @@ const BASE = {
   feather: [236, 240, 255, 255],
   featherShade: [184, 196, 232, 255],
   blue: [84, 140, 255, 255],
-  rotor: [96, 96, 120, 255]
+  rotor: [96, 96, 120, 255],
+  // Carapace du bug (les évolutions et skins la recolorent avec le corps)
+  shell: [214, 84, 62, 255],
+  shellLight: [240, 128, 96, 255],
+  spot: [255, 214, 150, 255],
+  seam: [120, 40, 44, 255]
 } satisfies Record<string, RGBA>
 
 /** Palette courante (les évolutions changent la couleur du corps). */
@@ -89,7 +94,13 @@ class Frame {
   rect(x: number, y: number, w: number, h: number, c: RGBA): void {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c)
   }
-  /** Corps ellipsoïdal avec ombrage simple (lumière en haut à gauche). */
+  /** Pixels de carapace de la frame (pour tracer la jointure). */
+  readonly shell = new Set<number>()
+
+  /**
+   * Corps du bug : une boule (tête + ventre) coiffée d'une carapace qui couvre le dessus et le
+   * dos (à gauche : le pet regarde à droite), avec des points clairs.
+   */
   blob(cx: number, cy: number, rx: number, ry: number): void {
     for (let y = 0; y < FH; y++) {
       for (let x = 0; x < FW; x++) {
@@ -99,9 +110,39 @@ class Frame {
         if (d > 1) continue
         let c: RGBA = C.body
         if (ny > 0.55 || (d > 0.75 && nx > 0.4)) c = C.shade
-        if (nx < -0.25 && ny < -0.35 && d > 0.45) c = C.light
         if ((nx / 0.55) ** 2 + ((ny - 0.4) / 0.45) ** 2 <= 1) c = C.belly
+        // Carapace : bande du dessus + tout le dos.
+        // Le visage est un ovale dégagé à l'avant ; tout ce qui l'entoure en haut et derrière est
+        // de la carapace (bord courbe, comme un dôme de coccinelle).
+        const face = ((nx - 0.32) / 0.74) ** 2 + ((ny - 0.2) / 0.82) ** 2 <= 1
+        if (!face && ny < 0.55) {
+          c = C.shell
+          if (nx < -0.45 && ny < -0.2 && d > 0.35 && d < 0.75) c = C.shellLight // reflet
+          this.shell.add(y * FW + x)
+        }
         this.set(x, y, c)
+      }
+    }
+    // Points de la carapace (positions relatives : ils suivent l'écrasement du corps).
+    for (const [dx, dy] of [[-0.66, -0.12], [-0.22, -0.74], [-0.62, 0.34]] as const) {
+      const x = Math.round(cx + dx * rx)
+      const y = Math.round(cy + dy * ry)
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+        if (this.shell.has((y + oy) * FW + x + ox)) this.set(x + ox, y + oy, C.spot)
+      }
+    }
+  }
+  /** Jointure sombre entre la carapace et la tête/le ventre. */
+  seam(): void {
+    for (const i of this.shell) {
+      const x = i % FW
+      const y = Math.floor(i / FW)
+      for (const [nx, ny] of [[x + 1, y], [x, y + 1]] as const) {
+        const p = this.get(nx, ny)
+        if (p && p !== C.outline && !this.shell.has(ny * FW + nx)) {
+          this.set(x, y, C.seam)
+          break
+        }
       }
     }
   }
@@ -184,7 +225,9 @@ function draw(spec: Spec): Frame {
   for (const [x, y, w = 4, h = 2] of spec.feet ?? []) f.rect(x, y, w, h, C.foot)
   for (const [x, y, w, h] of spec.arms ?? []) f.rect(x, y, w, h, C.body)
   f.blob(cx, cy, rx, ry)
+  f.seam()
   f.outline()
+  antennae(f, spec)
 
   // Visage décalé vers la droite (sens du regard).
   const fx = Math.round(cx + (spec.face ?? rx * 0.3))
@@ -212,7 +255,37 @@ function draw(spec: Spec): Frame {
   return f
 }
 
-/** Détail ajouté par l'évolution courante (pousse, fleur, étoile), dessiné sur la tête. */
+/**
+ * Antennes : deux tiges penchées vers l'avant, terminées par une boule. Écrasé (sommeil), le bug
+ * les laisse retomber en arrière. L'évolution change leurs bouts (voir STAGE_LOOKS).
+ */
+function antennaTips(spec: Spec): Array<[number, number]> {
+  const { cx, top } = head(spec)
+  const droop = spec.ry < 7.5
+  return [cx - 3, cx + 2].map((bx) => (droop ? [bx - 3, top - 3] : [bx + 1, top - 6]) as [number, number])
+}
+function antennae(f: Frame, spec: Spec): void {
+  const { cx, top } = head(spec)
+  const droop = spec.ry < 7.5
+  for (const bx of [cx - 3, cx + 2]) {
+    if (droop) {
+      f.set(bx, top - 1, C.outline)
+      f.set(bx - 1, top - 2, C.outline)
+    } else {
+      f.set(bx, top - 1, C.outline)
+      f.set(bx, top - 2, C.outline)
+      f.set(bx + 1, top - 3, C.outline)
+    }
+  }
+  for (const [x, y] of antennaTips(spec)) {
+    f.rect(x, y - 1, 2, 4, C.outline)
+    f.rect(x - 1, y, 4, 2, C.outline)
+    f.rect(x, y, 2, 2, C.shell)
+    f.set(x, y, C.shellLight)
+  }
+}
+
+/** Détail ajouté par l'évolution courante (feuilles, fleurs, étoiles au bout des antennes). */
 let stageExtra: ((f: Frame, spec: Spec) => void) | null = null
 
 /** Géométrie de la tête d'une frame : sert à caler évolutions et cosmétiques. */
@@ -447,39 +520,36 @@ writeSheet(resolve(petDir, 'spritesheet.png'), draw)
 // donc changer complètement d'allure en évoluant. Ici : une pousse, puis une fleur (corps rose),
 // puis une étoile (corps doré).
 const sprout = (f: Frame, spec: Spec): void => {
-  const { cx, top } = head(spec)
-  f.rect(cx, top - 3, 1, 3, C.leafDark)
-  f.rect(cx - 2, top - 4, 2, 2, C.leaf)
-  f.rect(cx + 1, top - 5, 2, 2, C.leaf)
-  f.set(cx + 2, top - 5, C.light)
+  for (const [x, y] of antennaTips(spec)) {
+    f.rect(x, y, 2, 2, C.leaf)
+    f.set(x + 1, y, C.light)
+    f.set(x + 2, y - 1, C.leaf) // petite feuille qui dépasse
+    f.set(x + 3, y - 2, C.leafDark)
+  }
 }
 const flower = (f: Frame, spec: Spec): void => {
-  const { cx, top } = head(spec)
-  f.rect(cx, top - 3, 1, 3, C.leafDark)
-  f.rect(cx + 1, top - 3, 2, 1, C.leaf)
-  for (const [dx, dy] of [[-1, -5], [1, -5], [0, -6], [0, -4], [-2, -5], [2, -5]] as const) f.set(cx + dx, top + dy, C.petal)
-  f.set(cx, top - 5, C.gold)
+  for (const [x, y] of antennaTips(spec)) {
+    f.rect(x, y, 2, 2, C.gold)
+    for (const [dx, dy] of [[0, -1], [1, -1], [-1, 0], [-1, 1], [2, 0], [2, 1], [0, 2], [1, 2]] as const) f.set(x + dx, y + dy, C.petal)
+  }
 }
 const star = (f: Frame, spec: Spec): void => {
-  const { cx, top } = head(spec)
-  f.rect(cx, top - 2, 1, 2, C.goldDark)
-  for (const [dx, dy] of [[0, -6], [-1, -5], [0, -5], [1, -5], [-2, -4], [-1, -4], [0, -4], [1, -4], [2, -4], [-1, -3], [1, -3]] as const) {
-    f.set(cx + dx, top + dy, C.gold)
+  for (const [x, y] of antennaTips(spec)) {
+    f.rect(x, y, 2, 2, C.gold)
+    for (const [dx, dy] of [[0, -2], [1, -2], [-2, 0], [-2, 1], [3, 0], [3, 1], [0, 3], [1, 3]] as const) f.set(x + dx, y + dy, C.gold)
+    f.set(x, y, C.white)
   }
-  f.set(cx, top - 4, C.white)
-  f.set(cx - 4, top - 6, C.white)
-  f.set(cx + 4, top - 3, C.white)
 }
 const STAGE_LOOKS: Array<{ stage: number; palette: Partial<Record<keyof typeof BASE, RGBA>>; extra: (f: Frame, spec: Spec) => void }> = [
-  { stage: 2, palette: {}, extra: sprout },
+  { stage: 2, palette: { shell: [72, 160, 84, 255], shellLight: [118, 200, 110, 255], seam: [36, 88, 50, 255], spot: [210, 244, 170, 255] }, extra: sprout },
   {
     stage: 3,
-    palette: { body: [255, 156, 176, 255], shade: [224, 112, 142, 255], light: [255, 208, 218, 255], belly: [255, 230, 234, 255], foot: [190, 88, 120, 255] },
+    palette: { body: [255, 156, 176, 255], shade: [224, 112, 142, 255], light: [255, 208, 218, 255], belly: [255, 230, 234, 255], foot: [190, 88, 120, 255], shell: [158, 62, 140, 255], shellLight: [200, 104, 180, 255], seam: [86, 28, 74, 255], spot: [255, 214, 236, 255] },
     extra: flower
   },
   {
     stage: 4,
-    palette: { body: [255, 204, 86, 255], shade: [222, 158, 42, 255], light: [255, 236, 162, 255], belly: [255, 244, 204, 255], foot: [186, 124, 32, 255] },
+    palette: { body: [255, 204, 86, 255], shade: [222, 158, 42, 255], light: [255, 236, 162, 255], belly: [255, 244, 204, 255], foot: [186, 124, 32, 255], shell: [68, 92, 196, 255], shellLight: [110, 138, 232, 255], seam: [34, 42, 110, 255], spot: [255, 214, 90, 255] },
     extra: star
   }
 ]
@@ -812,16 +882,16 @@ const galaxyStars = (f: Frame, spec: Spec, col: number): void => {
   })
 }
 const SKINS: Array<{ id: string; palette: Partial<Record<keyof typeof BASE, RGBA>>; extra?: (f: Frame, spec: Spec, col: number) => void }> = [
-  { id: 'mint', palette: { body: [130, 222, 180, 255], shade: [82, 180, 140, 255], light: [196, 246, 220, 255], belly: [222, 252, 236, 255], foot: [60, 150, 116, 255] } },
-  { id: 'ocean', palette: { body: [110, 170, 255, 255], shade: [70, 124, 222, 255], light: [176, 212, 255, 255], belly: [214, 232, 255, 255], foot: [52, 96, 190, 255] } },
-  { id: 'berry', palette: { body: [196, 120, 232, 255], shade: [150, 80, 196, 255], light: [228, 186, 250, 255], belly: [242, 220, 252, 255], foot: [120, 60, 168, 255] } },
+  { id: 'mint', palette: { shell: [44, 132, 118, 255], shellLight: [80, 172, 150, 255], seam: [20, 70, 64, 255], spot: [204, 250, 230, 255], body: [130, 222, 180, 255], shade: [82, 180, 140, 255], light: [196, 246, 220, 255], belly: [222, 252, 236, 255], foot: [60, 150, 116, 255] } },
+  { id: 'ocean', palette: { shell: [42, 72, 164, 255], shellLight: [74, 112, 204, 255], seam: [20, 32, 92, 255], spot: [214, 232, 255, 255], body: [110, 170, 255, 255], shade: [70, 124, 222, 255], light: [176, 212, 255, 255], belly: [214, 232, 255, 255], foot: [52, 96, 190, 255] } },
+  { id: 'berry', palette: { shell: [120, 40, 140, 255], shellLight: [160, 82, 182, 255], seam: [66, 20, 82, 255], spot: [242, 200, 252, 255], body: [196, 120, 232, 255], shade: [150, 80, 196, 255], light: [228, 186, 250, 255], belly: [242, 220, 252, 255], foot: [120, 60, 168, 255] } },
   {
     id: 'midnight',
-    palette: { body: [72, 78, 128, 255], shade: [50, 52, 96, 255], light: [118, 126, 180, 255], belly: [142, 150, 200, 255], foot: [36, 38, 74, 255], eye: [255, 236, 140, 255], cheek: [255, 120, 170, 255], mouth: [255, 200, 220, 255] }
+    palette: { shell: [34, 32, 66, 255], shellLight: [66, 64, 112, 255], seam: [16, 14, 36, 255], spot: [255, 236, 140, 255], body: [72, 78, 128, 255], shade: [50, 52, 96, 255], light: [118, 126, 180, 255], belly: [142, 150, 200, 255], foot: [36, 38, 74, 255], eye: [255, 236, 140, 255], cheek: [255, 120, 170, 255], mouth: [255, 200, 220, 255] }
   },
   {
     id: 'galaxy',
-    palette: { body: [92, 52, 168, 255], shade: [62, 32, 124, 255], light: [148, 100, 220, 255], belly: [124, 84, 204, 255], foot: [48, 24, 96, 255], cheek: [255, 120, 200, 255] },
+    palette: { shell: [40, 18, 92, 255], shellLight: [82, 50, 152, 255], seam: [20, 8, 50, 255], spot: [255, 232, 110, 255], body: [92, 52, 168, 255], shade: [62, 32, 124, 255], light: [148, 100, 220, 255], belly: [124, 84, 204, 255], foot: [48, 24, 96, 255], cheek: [255, 120, 200, 255] },
     extra: galaxyStars
   }
 ]
@@ -853,5 +923,5 @@ console.log(`✓ ${manifestPath}`)
 
 // Icône du tray : le pet de face, plus gros.
 writePng(resolve(root, 'resources/tray/icon.png'), FW, FH, [
-  { f: draw({ cx: 16, cy: 17, rx: 13.5, ry: 12.5, eyes: 'open', face: 1 }), ox: 0, oy: 0 }
+  { f: draw({ cx: 16, cy: 19.5, rx: 13, ry: 11.5, eyes: 'open', face: 1 }), ox: 0, oy: 0 }
 ])

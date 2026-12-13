@@ -31,7 +31,7 @@ export function openAppWindow(page: AppPage, tab?: string): void {
     title,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#14121e',
+    backgroundColor: '#152a2d',
     webPreferences: { ...secureWebPreferences, preload: preloadPath('app') }
   })
   lockNavigation(win)

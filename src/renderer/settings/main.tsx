@@ -128,7 +128,7 @@ function SettingsApp(): React.JSX.Element {
           />
           <label htmlFor="autostart">
             Start Devpet with Windows
-            {settings.autoStart === null && <span className="muted small"> — only in the installed app</span>}
+            {settings.autoStart === null && <span className="muted small"> (installed app only)</span>}
           </label>
         </div>
         <div className="row">
@@ -192,7 +192,7 @@ function Friends(): React.JSX.Element | null {
         </>
       ) : (
         <p className="small" style={{ margin: 0 }}>
-          Not signed in. Create an account in <strong>Stats → Friends</strong> to join the leaderboard.
+          Not signed in. Create an account in the Friends tab of the Stats window to join the leaderboard.
         </p>
       )}
     </section>

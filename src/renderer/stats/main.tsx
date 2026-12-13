@@ -8,10 +8,12 @@ import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
 import { Bars } from './Bars'
 import { FriendsTab } from './FriendsTab'
-import { ACHIEVEMENT_ICON, AchievementsTab, Coins, PetTab, ShopTab, equippedIds } from './GameTabs'
+import { ACHIEVEMENT_ICON, AchievementsTab, Coins, PetTab, Pips, ShopTab, equippedIds } from './GameTabs'
 import { PetPreview } from './PetPreview'
 import { confetti, toast } from '../ui/celebrate'
 import { Toaster } from '../ui/Toaster'
+import { Icon } from '../ui/Icon'
+import type { IconName } from '../ui/icons'
 import { Stat, Week } from './Week'
 
 const STATE_LABEL: Record<LiveStatus['state'], string> = {
@@ -26,7 +28,14 @@ const HOUR_ORDER = Array.from({ length: 24 }, (_, i) => (i + 4) % 24)
 
 const TABS = ['Today', 'Week', 'Pet', 'Shop', 'Achievements', 'Friends'] as const
 type Tab = (typeof TABS)[number]
-const TAB_ICON: Record<Tab, string> = { Today: '⏱️', Week: '📅', Pet: '🐾', Shop: '🛍️', Achievements: '🏆', Friends: '👥' }
+const TAB_ICON: Record<Tab, IconName> = {
+  Today: 'clock',
+  Week: 'calendar',
+  Pet: 'bug',
+  Shop: 'bag',
+  Achievements: 'trophy',
+  Friends: 'friends'
+}
 
 /** id d'app → nom affiché (les stats sont stockées par id). */
 function useAppNames(): (id: string) => string {
@@ -65,16 +74,19 @@ function useCelebrations(game: GameView | null): void {
     if (!before || !game) return
     if (game.stage.stage > before.stage.stage) {
       confetti(undefined, 160)
-      toast({ icon: '🌟', title: `Evolved into ${game.stage.name}!`, body: 'Your pet has a brand new look.', kind: 'gold' }, 6000)
+      toast({ icon: 'star', title: `Evolved into ${game.stage.name}`, body: 'Your pet has a brand new look.', kind: 'gold' }, 6000)
     } else if (game.level.level > before.level.level) {
       confetti(undefined, 100)
-      toast({ icon: '⬆️', title: `Level ${game.level.level}!`, body: 'Keep coding, your pet is getting stronger.', kind: 'success' })
+      toast({ icon: 'level-up', title: `Level ${game.level.level}`, body: 'Keep coding, your pet is getting stronger.', kind: 'success' })
     }
     for (const a of game.achievements) {
       const old = before.achievements.find((x) => x.id === a.id)
       if (a.unlockedAt !== null && old?.unlockedAt === null) {
         confetti(undefined, 80)
-        toast({ icon: ACHIEVEMENT_ICON[a.id] ?? '🏆', title: `Achievement: ${a.name}`, body: `${a.description} · +${a.reward} coins`, kind: 'gold' }, 5000)
+        toast(
+          { icon: ACHIEVEMENT_ICON[a.id] ?? 'trophy', title: a.name, body: `${a.description}. You won ${a.reward} coins.`, kind: 'gold' },
+          5000
+        )
       }
     }
   }, [game])
@@ -104,31 +116,30 @@ function StatsApp(): React.JSX.Element {
     <>
       <header className="app-header">
         <div className="avatar">
-          <PetPreview stage={game.stage.stage} cosmetics={equippedIds(game)} scale={1.5} />
+          <PetPreview stage={game.stage.stage} cosmetics={equippedIds(game)} scale={2} />
         </div>
         <div className="grow">
           <h1>Devpet</h1>
           <div className="header-sub">
-            <span className="level-badge sm">LV {game.level.level}</span>
+            <span className="level-badge">Lv {game.level.level}</span>
             <div className="progress xp mini" title={`${Math.floor(game.level.into)} / ${game.level.span} XP`}>
               <div style={{ width: `${xpPct}%` }} />
             </div>
             <span className="muted small">{game.stage.name}</span>
           </div>
         </div>
-        <span className="pill" title="Coins">
+        <span className="counter" title="Coins">
           <Coins value={game.coins} />
         </span>
-        <span className={`pill streak-pill ${game.streak.current > 0 ? 'lit' : ''}`} title="Streak (days)">
-          🔥 {game.streak.current}
+        <span className="counter" title={`${game.streak.current}-day streak`}>
+          <Icon name="flame" className={game.streak.current > 0 ? '' : 'off'} />
+          {game.streak.current}
         </span>
       </header>
       <nav className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
-            <span className="tab-icon" aria-hidden>
-              {TAB_ICON[t]}
-            </span>
+            <Icon name={TAB_ICON[t]} />
             {t}
             {t === 'Friends' && (friends?.incomingRequests ?? 0) > 0 && (
               <span className="count" title="Friend requests">
@@ -158,42 +169,50 @@ const STREAK_DAY_SECONDS = 15 * 60
 function Today({ status, appName }: { status: LiveStatus; appName: (id: string) => string }): React.JSX.Element {
   const d = status.today
   const maxHour = Math.max(...d.byHour, 1)
-  const goalPct = Math.min(100, (d.activeSeconds / STREAK_DAY_SECONDS) * 100)
   const secured = d.activeSeconds >= STREAK_DAY_SECONDS
   return (
     <>
       <section className="panel today-hero">
-        <div className={`ring big-ring ${secured ? 'done' : ''}`} style={{ '--pct': `${goalPct}%` } as React.CSSProperties}>
-          <span>{secured ? '✓' : `${Math.floor(goalPct)}%`}</span>
+        <div className="today-time">
+          <div className="big">{formatDuration(d.activeSeconds)}</div>
+          <div className="muted">coded today</div>
         </div>
         <div className="grow">
-          <div className="eyebrow">Coded today</div>
-          <div className="big">{formatDuration(d.activeSeconds)}</div>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
+          <div className="row wrap">
             <span className={`badge state-${status.state}`}>
-              <span className={`dot ${status.state === 'not-coding' ? '' : status.state}`} />
+              <span className={`dot ${status.state}`} />
               {STATE_LABEL[status.state]}
               {status.state === 'coding' && status.appName && ` in ${status.appName}`}
-              {status.language && ` · ${status.language}`}
+              {status.language && ` (${status.language})`}
             </span>
-            {status.sessionSeconds > 0 && <span className="badge">Session {formatDuration(status.sessionSeconds)}</span>}
+            {status.sessionSeconds > 0 && <span className="badge">Session: {formatDuration(status.sessionSeconds)}</span>}
           </div>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>
+          <div className="goal">
+            <span className="small">Daily goal</span>
+            <Pips
+              total={15}
+              on={Math.min(15, Math.floor(d.activeSeconds / 60))}
+              label="Minutes coded toward the daily goal"
+              className={secured ? 'done' : ''}
+            />
+            <span className="small num-font nowrap">{Math.min(15, Math.floor(d.activeSeconds / 60))}/15 min</span>
+          </div>
+          <p className="muted small flush">
             {secured
-              ? 'Today counts for your streak. Anything more is bonus coins!'
+              ? 'Today counts for your streak. Anything more is bonus coins.'
               : `${formatDuration(STREAK_DAY_SECONDS - d.activeSeconds)} more to keep your streak alive.`}
           </p>
         </div>
       </section>
 
       <div className="stats-grid">
-        <Stat icon="✨" label="Progress points" value={Math.floor(d.points)} />
-        <Stat icon="⌨️" label="Keystrokes" value={d.keys} />
-        <Stat icon="🖱️" label="Clicks" value={d.clicks} />
-        <Stat icon="💾" label="Saves" value={d.saves} />
-        <Stat icon="📝" label="Lines" value={`+${d.linesAdded} / −${d.linesRemoved}`} />
-        <Stat icon="🚀" label="Commits" value={d.commits} />
-        <Stat icon="⏳" label="Longest session" value={formatDuration(d.longestSessionSeconds)} />
+        <Stat icon="sparkle" label="Progress points" value={Math.floor(d.points)} />
+        <Stat icon="key" label="Keystrokes" value={d.keys} />
+        <Stat icon="mouse" label="Clicks" value={d.clicks} />
+        <Stat icon="floppy" label="Saves" value={d.saves} />
+        <Stat icon="page" label="Lines" value={`+${d.linesAdded} / −${d.linesRemoved}`} />
+        <Stat icon="commit" label="Commits" value={d.commits} />
+        <Stat icon="hourglass" label="Longest session" value={formatDuration(d.longestSessionSeconds)} />
       </div>
 
       <section className="panel grid-2-inner">
@@ -215,7 +234,7 @@ function Today({ status, appName }: { status: LiveStatus; appName: (id: string) 
               key={h}
               className={d.byHour[h] ? '' : 'empty'}
               style={{ height: `${Math.max(3, (d.byHour[h]! / maxHour) * 100)}%` }}
-              title={`${h}:00 — ${formatDuration(d.byHour[h]!)}`}
+              title={`${h}:00 to ${(h + 1) % 24}:00: ${formatDuration(d.byHour[h]!)}`}
             />
           ))}
         </div>

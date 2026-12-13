@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FriendEntry, FriendsStatus, Leaderboard } from '@shared/friends'
 import { formatDuration } from '@shared/format'
 import { useFriends } from '../ui/hooks'
+import { Icon } from '../ui/Icon'
 import { PetPreview } from './PetPreview'
 
 /** Ce qui est partagé, dit une seule fois et clairement. */
@@ -11,7 +12,6 @@ const SHARED =
   'Only your weekly coding time, commits, streak, level and pet look are shared with other players. Nothing else.'
 
 const REFRESH_MS = 60_000
-const MEDALS = ['🥇', '🥈', '🥉']
 
 export function FriendsTab(): React.JSX.Element {
   const status = useFriends()
@@ -166,15 +166,29 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
           <ol className="leaderboard">
             {board.entries.map((e) => (
               <li key={e.username} className={`${e.isMe ? 'me' : ''} ${e.rank !== null && e.rank <= 3 ? `top top-${e.rank}` : ''}`}>
-                <span className="rank">{e.rank === null ? '–' : (MEDALS[e.rank - 1] ?? `#${e.rank}`)}</span>
+                <span className="rank">
+                  {e.rank === null ? (
+                    '–'
+                  ) : e.rank <= 3 ? (
+                    <Icon name={`medal-${e.rank as 1 | 2 | 3}`} scale={3} label={`Rank ${e.rank}`} />
+                  ) : (
+                    `#${e.rank}`
+                  )}
+                </span>
                 <PetPreview stage={e.stage} cosmetics={e.cosmetics} scale={2} />
                 <span className="who">
                   <span className="name">
                     {e.username}
                     {e.isMe && <span className="muted"> (you)</span>}
                   </span>
-                  <span className="muted small">
-                    Level {e.level} · 🔥 {e.streak} · {e.weekCommits} commit{e.weekCommits === 1 ? '' : 's'}
+                  <span className="meta muted small">
+                    <span>Level {e.level}</span>
+                    <span title="Streak (days)">
+                      <Icon name="flame" className={e.streak > 0 ? '' : 'off'} /> {e.streak}
+                    </span>
+                    <span>
+                      {e.weekCommits} commit{e.weekCommits === 1 ? '' : 's'}
+                    </span>
                   </span>
                 </span>
                 <span className="time">{formatDuration(e.weekSeconds)}</span>
@@ -183,7 +197,7 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
           </ol>
         )}
         {friends && accepted.length === 0 && (
-          <p className="small">No friends yet. Add them by their Devpet username below — they show up here once they accept.</p>
+          <p className="small">No friends yet. Add them by their Devpet username below: they show up here once they accept.</p>
         )}
         <p className="muted small" style={{ marginBottom: 0 }}>
           Ranked by coding time this week (Monday to Sunday), then commits.
@@ -302,7 +316,7 @@ function FriendRow(props: {
     <li>
       <span className="grow">
         {props.friend.username}
-        {props.note && <span className="muted small"> · {props.note}</span>}
+        {props.note && <span className="muted small"> ({props.note})</span>}
       </span>
       <button className="link" disabled={busy} onClick={() => void run()}>
         {props.action}

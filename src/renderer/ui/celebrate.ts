@@ -1,10 +1,11 @@
 // Petites récompenses visuelles des fenêtres app : confettis et notifications "toast".
 // Le canvas des confettis n'existe que pendant l'effet (~2 s) : zéro coût le reste du temps.
 import { useEffect, useRef, useState } from 'react'
+import type { IconName } from './icons'
 
 const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const CONFETTI = ['#ff6b8b', '#6bd4ff', '#ffd34d', '#8ff0a4', '#c592ff', '#ff9f4d']
+const CONFETTI = ['#ff8fb1', '#5fb4ff', '#ffd23f', '#7cc35a', '#b07cff', '#ff9a3c', '#e2583e']
 
 interface Bit {
   x: number
@@ -41,8 +42,8 @@ export function confetti(origin?: { x: number; y: number }, count = 90, colors: 
       vy: Math.sin(a) * v,
       spin: (Math.random() - 0.5) * 14,
       angle: Math.random() * Math.PI,
-      w: 5 + Math.random() * 5,
-      h: 3 + Math.random() * 3,
+      w: Math.random() < 0.3 ? 9 : 6,
+      h: 6,
       color: colors[Math.floor(Math.random() * colors.length)]!
     }
   })
@@ -60,13 +61,10 @@ export function confetti(origin?: { x: number; y: number }, count = 90, colors: 
       b.x += b.vx * dt
       b.y += b.vy * dt
       b.angle += b.spin * dt
-      ctx.save()
-      ctx.translate(b.x, b.y)
-      ctx.rotate(b.angle)
-      ctx.scale(1, Math.cos(b.angle * 1.7)) // effet de papier qui tourne
+      // Carrés "pixel" alignés sur la grille ; leur hauteur varie pour l'effet de papier qui tourne.
+      const h = Math.max(3, Math.round(Math.abs(Math.cos(b.angle)) * b.h / 3) * 3)
       ctx.fillStyle = b.color
-      ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h)
-      ctx.restore()
+      ctx.fillRect(Math.round(b.x / 3) * 3, Math.round((b.y - h / 2) / 3) * 3, b.w, h)
     }
     if (age < 2.2) requestAnimationFrame(step)
     else canvas.remove()
@@ -83,7 +81,7 @@ export function confettiFrom(el: Element | null, count = 70): void {
 // ─── Toasts ─────────────────────────────────────────────────────────────────────────────────
 export interface Toast {
   id: number
-  icon: string
+  icon: IconName
   title: string
   body?: string
   kind?: 'gold' | 'success' | 'info' | 'error'

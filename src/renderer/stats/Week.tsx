@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import { type DayStats, emptyDay } from '@shared/activity'
 import { formatDuration } from '@shared/format'
+import { Icon } from '../ui/Icon'
+import type { IconName } from '../ui/icons'
 import { Bars } from './Bars'
 
 /** "2026-06-10" décalé de `delta` jours (UTC : pas de piège d'heure d'été). */
@@ -55,7 +57,7 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
     <>
       <section className="panel">
         <h2>Weekly recap</h2>
-        <div className="hero">
+        <div className="hero row wrap">
           <span className="big">{formatDuration(week.activeSeconds)}</span>
           <span className="muted">last 7 days</span>
           {change !== null && (
@@ -81,10 +83,10 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
           )}
         </p>
         <div className="stats-grid">
-          <Stat icon="🚀" label="Commits" value={week.commits} />
-          <Stat icon="📝" label="Lines" value={`+${week.linesAdded} / −${week.linesRemoved}`} />
-          <Stat icon="💾" label="Saves" value={week.saves} />
-          <Stat icon="✨" label="Progress points" value={Math.floor(week.points)} />
+          <Stat icon="commit" label="Commits" value={week.commits} />
+          <Stat icon="page" label="Lines" value={`+${week.linesAdded} / −${week.linesRemoved}`} />
+          <Stat icon="floppy" label="Saves" value={week.saves} />
+          <Stat icon="sparkle" label="Progress points" value={Math.floor(week.points)} />
         </div>
       </section>
 
@@ -94,7 +96,7 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
           {thisWeekKeys.map((k) => {
             const s = get(k).activeSeconds
             return (
-              <div key={k} className={`col ${k === props.todayKey ? 'today' : ''}`} title={`${k} — ${formatDuration(s)}`}>
+              <div key={k} className={`col ${k === props.todayKey ? 'today' : ''}`} title={`${weekday(k)} ${k}: ${formatDuration(s)}`}>
                 <span className="muted small">{s ? formatDuration(s) : ''}</span>
                 <div className={s ? '' : 'empty'} style={{ height: `${Math.max(2, (s / max) * 80)}%` }} />
               </div>
@@ -124,14 +126,10 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
   )
 }
 
-export function Stat({ label, value, icon }: { label: string; value: string | number; icon?: string }): React.JSX.Element {
+export function Stat({ label, value, icon }: { label: string; value: string | number; icon?: IconName }): React.JSX.Element {
   return (
     <div className="stat">
-      {icon && (
-        <span className="stat-icon" aria-hidden>
-          {icon}
-        </span>
-      )}
+      {icon && <Icon name={icon} scale={3} />}
       <div className="value">{typeof value === 'number' ? value.toLocaleString('en-US') : value}</div>
       <div className="label">{label}</div>
     </div>

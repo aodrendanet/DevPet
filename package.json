@@ -14,7 +14,8 @@
     "test:watch": "node scripts/vitest.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.test.json",
     "gen:sprites": "tsx scripts/gen-placeholder-sprites.ts",
-    "gen:icon": "tsx scripts/gen-app-icon.ts"
+    "gen:icon": "tsx scripts/gen-app-icon.ts",
+    "gen:ui": "tsx scripts/gen-ui-art.ts"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

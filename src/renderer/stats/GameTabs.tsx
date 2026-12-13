@@ -1,47 +1,78 @@
 // Onglets "Pet", "Shop" et "Achievements". Tout vient de la vue calculée par le main (GameView) :
 // cette fenêtre n'invente aucun chiffre, elle affiche et transmet les clics.
 import { useState } from 'react'
+import roomUrl from '@assets/ui/room.png'
+import closetUrl from '@assets/ui/closet.png'
 import { formatDuration } from '@shared/format'
 import type { AchievementView, GameView, ShopItemView } from '@shared/game'
 import type { Slot } from '@shared/ipc'
 import { confettiFrom, toast, useCountUp } from '../ui/celebrate'
+import { Icon } from '../ui/Icon'
+import type { IconName } from '../ui/icons'
 import { PetPreview } from './PetPreview'
 
 export const equippedIds = (g: GameView): string[] => g.shop.filter((i) => i.equipped).map((i) => i.id)
 
 const SLOT_LABEL: Record<Slot, string> = { skin: 'Skin', head: 'Head', face: 'Face', neck: 'Neck', back: 'Back' }
-const SLOT_ICON: Record<Slot, string> = { skin: '🎨', head: '🎩', face: '🕶️', neck: '🎀', back: '🎒' }
+const SLOT_ICON: Record<Slot, IconName> = { skin: 'drop', head: 'hat', face: 'glasses', neck: 'bowtie', back: 'backpack' }
 const RARITY_LABEL = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' } as const
 
-export const ACHIEVEMENT_ICON: Record<string, string> = {
-  'first-steps': '👣',
-  'first-commit': '🚀',
-  'night-owl': '🦉',
-  'early-bird': '🐦',
-  marathon: '🏃',
-  polyglot: '🌍',
-  'ctrl-s': '💾',
-  'lines-10k': '📜',
-  'commits-100': '💯',
-  'streak-7': '🔥',
-  'streak-30': '⚡',
-  'hours-10': '🌱',
-  'hours-50': '🌸',
-  'hours-100': '⭐',
-  'level-10': '🎖️',
-  'level-25': '🏅',
-  collector: '🧺',
-  fashionista: '👑'
+export const ACHIEVEMENT_ICON: Record<string, IconName> = {
+  'first-steps': 'flag',
+  'first-commit': 'rocket',
+  'night-owl': 'moon',
+  'early-bird': 'sun',
+  marathon: 'shoe',
+  polyglot: 'globe',
+  'ctrl-s': 'floppy',
+  'lines-10k': 'page',
+  'commits-100': 'gem',
+  'streak-7': 'flame',
+  'streak-30': 'bolt',
+  'hours-10': 'sprout',
+  'hours-50': 'flower',
+  'hours-100': 'star',
+  'level-10': 'chevrons',
+  'level-25': 'medal',
+  collector: 'chest',
+  fashionista: 'crown'
 }
 
-/** Pièce dessinée en CSS + montant (qui défile quand il change). */
+/** Pièce + montant (qui défile quand il change). */
 export function Coins({ value, animate = true }: { value: number; animate?: boolean }): React.JSX.Element {
   const shown = useCountUp(value)
   return (
     <span className="coins">
-      <span className="coin-icon" aria-hidden />
+      <Icon name="coin" />
       {(animate ? shown : value).toLocaleString('en-US')}
     </span>
+  )
+}
+
+/**
+ * Décor pixel art (chambre, cabine) avec le pet posé dessus, à la même échelle que lui.
+ * `feet` : position des pieds du pet dans le décor, en pixels du décor.
+ */
+function Scene(props: {
+  src: string
+  width: number
+  height: number
+  feet: { x: number; y: number }
+  stage: number
+  cosmetics: readonly string[]
+  anim?: Parameters<typeof PetPreview>[0]['anim']
+  className?: string
+}): React.JSX.Element {
+  const S = 4
+  return (
+    <div
+      className={`scene ${props.className ?? ''}`}
+      style={{ width: props.width * S, height: props.height * S, backgroundImage: `url("${props.src}")` }}
+    >
+      <div className="scene-pet" style={{ left: (props.feet.x - 16) * S, top: (props.feet.y - 32) * S }}>
+        <PetPreview stage={props.stage} cosmetics={props.cosmetics} scale={S} anim={props.anim} />
+      </div>
+    </div>
   )
 }
 
@@ -56,41 +87,41 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
   return (
     <>
       <section className="panel pet-hero">
-        <div className="stage-spot">
-          <div className="spot-glow" />
-          <PetPreview stage={game.stage.stage} cosmetics={equippedIds(game)} scale={6} />
-          <div className="floor-shadow" />
-        </div>
-        <div className="grow">
-          <div className="eyebrow">
-            Evolution {game.stage.stage} / {game.stages.length}
-          </div>
+        <Scene
+          src={roomUrl}
+          width={104}
+          height={64}
+          feet={{ x: 52, y: 58 }}
+          stage={game.stage.stage}
+          cosmetics={equippedIds(game)}
+        />
+        <div className="grow pet-info">
           <h2 className="title">{game.stage.name}</h2>
+          <p className="muted small flush">
+            Evolution {game.stage.stage} of {game.stages.length}
+          </p>
           <div className="level-row">
-            <span className="level-badge">LV {game.level.level}</span>
+            <span className="level-badge">Lv {game.level.level}</span>
             <div className="progress xp grow" title={`${Math.floor(game.level.into)} / ${game.level.span} XP`}>
               <div style={{ width: `${xpPct}%` }} />
             </div>
-            <span className="muted small nowrap">
-              {Math.floor(game.level.into)} / {game.level.span} XP
-            </span>
           </div>
-          <p className="muted small" style={{ margin: '6px 0 16px' }}>
-            Every progress point = 1 XP and 1 coin. {Math.ceil(game.level.span - game.level.into)} XP to level{' '}
-            {game.level.level + 1}.
+          <p className="muted small">
+            {Math.ceil(game.level.span - game.level.into).toLocaleString('en-US')} XP to level {game.level.level + 1}.
+            Each progress point gives 1 XP and 1 coin.
           </p>
           <EvolutionPath game={game} />
-          <div className="progress gold" style={{ marginTop: 10 }}>
+          <div className="progress gold">
             <div style={{ width: `${evoPct}%` }} />
           </div>
-          <p className="muted small" style={{ margin: '6px 0 0' }}>
+          <p className="muted small">
             {next ? (
               <>
-                Evolves into <strong className="text">{next.name}</strong> at {next.hours} h of coding —{' '}
-                {formatDuration(game.totalSeconds)} so far
+                Becomes <strong className="text">{next.name}</strong> after {next.hours} h of coding. So far:{' '}
+                {formatDuration(game.totalSeconds)}.
               </>
             ) : (
-              <>Fully evolved — {formatDuration(game.totalSeconds)} of real coding. Legend.</>
+              <>Fully evolved after {formatDuration(game.totalSeconds)} of real coding.</>
             )}
           </p>
         </div>
@@ -100,34 +131,30 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
         <section className="panel streak-card">
           <h2>Streak</h2>
           <div className="streak-big">
-            <span className={`flame ${game.streak.current > 0 ? 'lit' : ''}`} aria-hidden>
-              🔥
-            </span>
+            <Icon name="flame" scale={4} className={game.streak.current > 0 ? '' : 'off'} />
             <span className="num">{game.streak.current}</span>
             <span className="muted">day{game.streak.current === 1 ? '' : 's'}</span>
           </div>
           <div className="streak-meta">
             <span>
-              Best <strong>{game.streak.best}</strong>
+              Best: <strong>{game.streak.best}</strong>
             </span>
-            <span title="Streak freezes">
+            <span className="freezes" title={`${game.streak.freezes} of 2 streak freezes`}>
               {Array.from({ length: 2 }, (_, i) => (
-                <span key={i} className={`freeze ${i < game.streak.freezes ? 'on' : ''}`}>
-                  ❄
-                </span>
+                <Icon key={i} name="snowflake" className={i < game.streak.freezes ? '' : 'off'} />
               ))}
             </span>
           </div>
-          <p className="muted small" style={{ marginBottom: 0 }}>
-            A day counts after 15 minutes of coding. Freezes (Shop) save your streak on a missed day.
+          <p className="muted small flush">
+            A day counts after 15 minutes of coding. A freeze from the shop saves your streak on a missed day.
             {game.streak.frozenDays.length > 0 && ` Saved days: ${game.streak.frozenDays.join(', ')}.`}
           </p>
         </section>
 
         <section className="panel">
           <div className="header-line">
-            <h2 style={{ margin: 0 }}>Outfit</h2>
-            <button className="primary small-btn" onClick={openShop}>
+            <h2>Outfit</h2>
+            <button className="small-btn" onClick={openShop}>
               Open shop
             </button>
           </div>
@@ -136,17 +163,15 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
               const item = worn.find((i) => i.slot === slot)
               return (
                 <li key={slot} className={item ? `r-${item.rarity}` : 'empty'}>
-                  <span className="slot-icon" aria-hidden>
-                    {SLOT_ICON[slot]}
-                  </span>
+                  <Icon name={SLOT_ICON[slot]} className={item ? '' : 'off'} />
                   <span className="muted small slot-name">{SLOT_LABEL[slot]}</span>
-                  <span className="grow ellipsis">{item ? item.name : <span className="muted">—</span>}</span>
-                  {item && <span className={`rarity-dot ${item.rarity}`} title={RARITY_LABEL[item.rarity]} />}
+                  <span className="grow ellipsis">{item ? item.name : <span className="muted">Nothing</span>}</span>
+                  {item && <span className={`rarity-text ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>}
                 </li>
               )
             })}
           </ul>
-          <p className="muted small" style={{ marginBottom: 0 }}>
+          <p className="muted small flush">
             <Coins value={game.earned} animate={false} /> earned in total
           </p>
         </section>
@@ -162,11 +187,9 @@ function EvolutionPath({ game }: { game: GameView }): React.JSX.Element {
         const reached = s.stage <= game.stage.stage
         return (
           <li key={s.stage} className={`${reached ? 'reached' : 'locked'} ${s.stage === game.stage.stage ? 'current' : ''}`}>
-            <div className="evo-pet">
-              <PetPreview stage={s.stage} cosmetics={[]} scale={1.5} still={!reached || s.stage !== game.stage.stage} />
-            </div>
+            <PetPreview stage={s.stage} cosmetics={[]} scale={2} still />
             <span className="small">{reached ? s.name : '???'}</span>
-            <span className="muted tiny">{s.hours ? `${s.hours} h` : 'start'}</span>
+            <span className="muted tiny">{s.hours ? `${s.hours} h` : 'Start'}</span>
           </li>
         )
       })}
@@ -176,14 +199,14 @@ function EvolutionPath({ game }: { game: GameView }): React.JSX.Element {
 
 // ─── Shop ────────────────────────────────────────────────────────────────────────────────────
 type Filter = 'all' | Slot | 'items'
-const FILTERS: Array<{ id: Filter; label: string }> = [
+const FILTERS: Array<{ id: Filter; label: string; icon?: IconName }> = [
   { id: 'all', label: 'All' },
-  { id: 'skin', label: '🎨 Skins' },
-  { id: 'head', label: '🎩 Head' },
-  { id: 'face', label: '🕶️ Face' },
-  { id: 'neck', label: '🎀 Neck' },
-  { id: 'back', label: '🎒 Back' },
-  { id: 'items', label: '❄ Items' }
+  { id: 'skin', label: 'Skins', icon: 'drop' },
+  { id: 'head', label: 'Head', icon: 'hat' },
+  { id: 'face', label: 'Face', icon: 'glasses' },
+  { id: 'neck', label: 'Neck', icon: 'bowtie' },
+  { id: 'back', label: 'Back', icon: 'backpack' },
+  { id: 'items', label: 'Items', icon: 'snowflake' }
 ]
 const PREVIEW_ANIMS = [
   { id: 'idle', label: 'Idle' },
@@ -216,12 +239,12 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
     if (r.ok) {
       confettiFrom(el, item.rarity === 'legendary' ? 140 : item.rarity === 'epic' ? 100 : 70)
       toast({
-        icon: item.kind === 'consumable' ? '❄' : '🎉',
-        title: item.kind === 'consumable' ? 'Streak freeze ready' : `${item.name} unlocked!`,
+        icon: item.kind === 'consumable' ? 'snowflake' : 'gift',
+        title: item.kind === 'consumable' ? 'Streak freeze ready' : `${item.name} unlocked`,
         body: item.kind === 'consumable' ? 'It will save your streak on a missed day.' : 'Your pet is wearing it now.',
         kind: 'gold'
       })
-    } else toast({ icon: '⚠️', title: r.reason ?? 'Not possible', kind: 'error' })
+    } else toast({ icon: 'warning', title: r.reason ?? 'Not possible', kind: 'error' })
   }
   const toggle = (item: ShopItemView): void => void window.devpetApp.equip(item.slot!, item.equipped ? null : item.id)
 
@@ -229,14 +252,19 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
     <div className="shop-layout">
       <aside className="panel fitting-room">
         <div className="header-line">
-          <h2 style={{ margin: 0 }}>Fitting room</h2>
+          <h2>Fitting room</h2>
           <Coins value={game.coins} />
         </div>
-        <div className="stage-spot small-spot">
-          <div className={`spot-glow ${selected ? `glow-${selected.rarity}` : ''}`} />
-          <PetPreview stage={game.stage.stage} cosmetics={tryOn} scale={5} anim={anim} />
-          <div className="floor-shadow" />
-        </div>
+        <Scene
+          src={closetUrl}
+          width={72}
+          height={56}
+          feet={{ x: 36, y: 49 }}
+          stage={game.stage.stage}
+          cosmetics={tryOn}
+          anim={anim}
+          className={selected ? `r-${selected.rarity}` : ''}
+        />
         <div className="segmented">
           {PREVIEW_ANIMS.map((a) => (
             <button key={a.id} aria-pressed={anim === a.id} onClick={() => setAnim(a.id)}>
@@ -247,15 +275,15 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
         {selected ? (
           <ItemDetails item={selected} game={game} busy={busy} onBuy={buy} onToggle={toggle} />
         ) : (
-          <p className="muted small center">Click an item to try it on your pet.</p>
+          <p className="muted small center">Click an item to try it on.</p>
         )}
         <div className="collection">
           <span className="muted small">Collection</span>
-          <div className="progress">
+          <div className="progress grow">
             <div style={{ width: `${(ownedCount / cosmeticCount) * 100}%` }} />
           </div>
-          <span className="small nowrap">
-            {ownedCount} / {cosmeticCount}
+          <span className="small nowrap num-font">
+            {ownedCount}/{cosmeticCount}
           </span>
         </div>
       </aside>
@@ -264,6 +292,7 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
         <div className="chips">
           {FILTERS.map((f) => (
             <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+              {f.icon && <Icon name={f.icon} />}
               {f.label}
             </button>
           ))}
@@ -278,19 +307,20 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
                 className={`shop-card r-${item.rarity} ${item.equipped ? 'equipped' : ''} ${
                   selectedId === item.id ? 'selected' : ''
                 } ${locked ? 'locked' : ''}`}
+                aria-pressed={selectedId === item.id}
                 onClick={() => setSelectedId(selectedId === item.id ? null : item.id)}
               >
-                <span className={`rarity-tag ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
+                <span className={`rarity-text ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
                 {item.animated && (
                   <span className="anim-tag" title="Animated">
-                    ✦
+                    <Icon name="sparkle" />
                   </span>
                 )}
                 <div className="card-art">
                   {item.kind === 'cosmetic' ? (
-                    <PetPreview stage={item.slot === 'skin' ? game.stage.stage : 1} cosmetics={[item.id]} scale={2.5} />
+                    <PetPreview stage={item.slot === 'skin' ? game.stage.stage : 1} cosmetics={[item.id]} scale={2} still />
                   ) : (
-                    <span className="big-icon">❄</span>
+                    <Icon name="snowflake" scale={5} />
                   )}
                 </div>
                 <span className="name">{item.name}</span>
@@ -300,14 +330,16 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
                   ) : item.owned ? (
                     <span className="status">Owned</span>
                   ) : locked ? (
-                    <span className="status lock">🔒 Evolution {item.minStage}</span>
+                    <span className="status lock">
+                      <Icon name="lock" /> Evolution {item.minStage}
+                    </span>
                   ) : item.kind === 'consumable' && item.count !== null && item.max !== null && item.count >= item.max ? (
                     <span className="status">
-                      {item.count} / {item.max}
+                      {item.count} of {item.max}
                     </span>
                   ) : (
                     <span className={`price ${affordable ? '' : 'short'}`}>
-                      <span className="coin-icon" aria-hidden />
+                      <Icon name="coin" />
                       {item.price.toLocaleString('en-US')}
                     </span>
                   )}
@@ -338,13 +370,13 @@ function ItemDetails(props: {
   const missing = item.price - game.coins
   return (
     <div className={`item-details r-${item.rarity}`}>
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row spread">
         <strong>{item.name}</strong>
-        <span className={`rarity-tag inline ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
+        <span className={`rarity-text ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
       </div>
-      <p className="muted small" style={{ margin: '4px 0 10px' }}>
-        {item.description ?? `${SLOT_LABEL[item.slot!]} cosmetic${item.animated ? ' · animated' : ''}`}
-        {item.kind === 'consumable' && ` · owned ${item.count} / ${item.max}`}
+      <p className="muted small">
+        {item.description ?? `${SLOT_LABEL[item.slot!]} item${item.animated ? ', animated' : ''}.`}
+        {item.kind === 'consumable' && ` You have ${item.count} of ${item.max}.`}
       </p>
       {item.owned ? (
         <button className={item.equipped ? 'wide' : 'primary wide'} onClick={() => props.onToggle(item)}>
@@ -352,21 +384,21 @@ function ItemDetails(props: {
         </button>
       ) : locked ? (
         <button className="wide" disabled>
-          🔒 Unlocks at evolution {item.minStage}
+          <Icon name="lock" /> Unlocks at evolution {item.minStage}
         </button>
       ) : (
         <button
-          className="buy wide"
+          className="primary wide"
           disabled={props.busy || full || missing > 0}
           onClick={(e) => void props.onBuy(item, e.currentTarget)}
         >
           {full ? (
-            'Max owned'
+            'You have the maximum'
           ) : missing > 0 ? (
             `${missing.toLocaleString('en-US')} more coins needed`
           ) : (
             <>
-              Buy for <span className="coin-icon" aria-hidden /> {item.price.toLocaleString('en-US')}
+              Buy for <Icon name="coin" /> {item.price.toLocaleString('en-US')}
             </>
           )}
         </button>
@@ -378,7 +410,6 @@ function ItemDetails(props: {
 // ─── Achievements ────────────────────────────────────────────────────────────────────────────
 export function AchievementsTab({ game }: { game: GameView }): React.JSX.Element {
   const done = game.achievements.filter((a) => a.unlockedAt !== null)
-  const pct = (done.length / game.achievements.length) * 100
   const won = done.reduce((s, a) => s + a.reward, 0)
   // Débloqués d'abord (les plus récents en tête), puis les plus proches de l'objectif.
   const sorted = [...game.achievements].sort((a, b) => {
@@ -389,16 +420,15 @@ export function AchievementsTab({ game }: { game: GameView }): React.JSX.Element
   return (
     <>
       <section className="panel ach-summary">
-        <div className="ring" style={{ '--pct': `${pct}%` } as React.CSSProperties}>
-          <span>{Math.round(pct)}%</span>
-        </div>
-        <div>
-          <h2 className="title" style={{ margin: 0 }}>
+        <div className="grow">
+          <h2 className="title">
             {done.length} of {game.achievements.length} achievements
           </h2>
-          <p className="muted" style={{ margin: '4px 0 0' }}>
-            <Coins value={won} animate={false} /> won from achievements
-          </p>
+          <Pips total={game.achievements.length} on={done.length} label="Achievements unlocked" />
+        </div>
+        <div className="ach-won">
+          <Coins value={won} animate={false} />
+          <span className="muted small">won so far</span>
         </div>
       </section>
       <div className="ach-grid">
@@ -410,19 +440,37 @@ export function AchievementsTab({ game }: { game: GameView }): React.JSX.Element
   )
 }
 
+/** Jauge en cases (une case par unité) : objectif du jour, succès… */
+export function Pips(props: { total: number; on: number; label: string; className?: string }): React.JSX.Element {
+  return (
+    <div
+      className={`pips ${props.className ?? ''}`}
+      role="meter"
+      aria-label={props.label}
+      aria-valuemin={0}
+      aria-valuemax={props.total}
+      aria-valuenow={props.on}
+    >
+      {Array.from({ length: props.total }, (_, i) => (
+        <span key={i} className={i < props.on ? 'on' : ''} />
+      ))}
+    </div>
+  )
+}
+
 function AchievementCard({ a }: { a: AchievementView }): React.JSX.Element {
   const fmt = (v: number): string => (a.unit === 'seconds' ? formatDuration(v) : Math.floor(v).toLocaleString('en-US'))
   const done = a.unlockedAt !== null
   return (
     <div className={`ach-card ${done ? 'done' : ''}`}>
-      <span className="ach-icon" aria-hidden>
-        {ACHIEVEMENT_ICON[a.id] ?? '🏆'}
+      <span className="ach-icon">
+        <Icon name={ACHIEVEMENT_ICON[a.id] ?? 'trophy'} scale={3} />
       </span>
       <div className="grow">
         <div className="ach-name">{a.name}</div>
         <div className="muted small">{a.description}</div>
         {done ? (
-          <div className="muted tiny" style={{ marginTop: 6 }}>
+          <div className="muted tiny ach-date">
             Unlocked {new Date(a.unlockedAt!).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
           </div>
         ) : (
@@ -438,7 +486,7 @@ function AchievementCard({ a }: { a: AchievementView }): React.JSX.Element {
       </div>
       <span className="ach-reward">
         +{a.reward}
-        <span className="coin-icon" aria-hidden />
+        <Icon name="coin" />
       </span>
     </div>
   )
