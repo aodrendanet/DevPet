@@ -149,7 +149,7 @@ describe('Game', () => {
   it('points → pièces + XP, avec annonce des niveaux', () => {
     const g = new Game(newGame('2026-06-01'), {})
     expect(g.credit(50)).toEqual([])
-    expect(g.credit(60)).toEqual([{ type: 'level-up', level: 2 }])
+    expect(g.credit(60)).toEqual([{ type: 'level-up', level: 2, amber: 3 }])
     expect(g.view('2026-06-01').coins).toBe(110)
   })
 
@@ -166,7 +166,7 @@ describe('Game', () => {
     const events = g.update('2026-06-01', 1000)
     expect(events).toContainEqual({ type: 'evolved', stage: expect.objectContaining({ stage: 2 }) })
     expect(events.some((e) => e.type === 'achievement' && e.name === 'Sprouting')).toBe(true)
-    expect(events).toContainEqual({ type: 'streak-bonus', coins: 10, streak: 1 })
+    expect(events).toContainEqual({ type: 'streak-bonus', coins: 10, streak: 1, amber: 2 })
     const coins = g.view('2026-06-01').coins
     expect(g.update('2026-06-01', 2000)).toEqual([])
     expect(g.view('2026-06-01').coins).toBe(coins)

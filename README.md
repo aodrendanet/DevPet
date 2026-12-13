@@ -136,11 +136,25 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
   étoiles de la skin galaxie) ; les plus rares demandent une évolution. Un achat s'équipe tout
   seul. La **cabine d'essayage** de l'onglet Shop montre un objet sur ton pet avant l'achat
   (immobile, en marche, content ou en train de coder).
+- **Coffres et ambre** : l'onglet Shop a une vue **Chests**. Un coffre coûte 10 **ambre** (une
+  deuxième monnaie) et donne un cosmétique : 60 % commun, 28 % rare, 10 % épique, 2 % légendaire,
+  chances affichées dans la boutique. On reçoit d'abord un objet qu'on n'a pas encore dans la
+  rareté tirée ; un doublon rend 4 ambre. **Garantie** : au plus 10 coffres d'affilée sans épique
+  ou mieux. L'ambre se gagne par **étapes** et jamais au temps brut : objectif du jour atteint
+  (+2), tous les 7 jours de série (+5), chaque niveau (+3), chaque succès (+3 à +8 selon sa
+  difficulté). On peut aussi échanger 400 pièces contre 1 ambre, 5 fois par semaine au plus.
+  Cadeau de bienvenue : 10 ambre (aussi pour une partie existante). Pas d'argent réel, nulle part.
+  **11 exclusivités** ne se trouvent que dans les coffres : des **auras** (lucioles, neige,
+  flammes pixel, cercle arc-en-ciel), des **traînées** laissées en marchant (empreintes,
+  feuilles, poussière d'étoiles, symboles de code, arc-en-ciel) et deux carapaces brillantes
+  (or, holo). Auras et traînées sont dessinées par le code (`src/pet/ambient.ts`) sur un calque
+  derrière le pet : l'aura n'est redessinée que quand le pet l'est déjà, la traînée n'existe que
+  pendant la marche. Coût mesuré : rien de visible face au pet seul.
 - **Succès** (18) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
   polyglotte, 1000 sauvegardes, 10 000 lignes, 100 commits, séries de 7 et 30 jours,
   10, 50 et 100 h, niveaux 10 et 25, 5 et 15 cosmétiques. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
 - **Effets de récompense** au-dessus du pet (pixel art, dans sa fenêtre) : pièces qui jaillissent
-  avec « +N » en codant, « LEVEL UP! » et confettis, onde d'évolution, succès, achat, série. Ils ne
+  avec « +N » en codant, « LEVEL UP! » et confettis, onde d'évolution, succès, achat, coffre, série. Ils ne
   tournent que pendant l'effet (1 à 2 s) : au repos, aucun travail.
 
 Fenêtre **Stats** (tray) : onglets Today (anneau de l'objectif du jour), Week (récap comparé à
@@ -229,6 +243,7 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 - `cosmetics/<id>.png` (voir `src/game/shop.ts` pour la liste) : transparent partout sauf
   l'accessoire, aligné sur chaque frame. Ordre de dessin : dos (derrière le corps), corps, cou,
   visage, tête (voir `src/game/look.ts`).
+  Les auras et traînées n'ont pas d'image : elles sont dessinées par `src/pet/ambient.ts`.
 
 ## Réglages
 

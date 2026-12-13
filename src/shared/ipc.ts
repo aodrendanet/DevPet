@@ -2,7 +2,7 @@
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
 import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard } from './friends'
 import type { DayStats, LiveStatus } from './activity'
-import type { GameView, PetAppearance, PetFx } from './game'
+import type { ChestResult, GameView, PetAppearance, PetFx, SlotName } from './game'
 import type { PetMood, PetReaction } from './mood'
 import type { IntegrationSettings, PetSettings, Rect, TrackingSettings } from './types'
 
@@ -75,6 +75,10 @@ export const APP_IPC = {
   buy: 'app:buy',
   /** invoke : équiper / retirer un cosmétique. */
   equip: 'app:equip',
+  /** invoke : ouvrir un coffre (payé en ambre). */
+  openChest: 'app:open-chest',
+  /** invoke : échanger des pièces contre de l'ambre. */
+  tradeAmber: 'app:trade-amber',
   /** invoke : historique des N derniers jours (fenêtre de stats : semaine, récap). */
   getHistory: 'app:get-history',
   /** invoke : réglages divers (notifications). */
@@ -100,7 +104,7 @@ export const APP_IPC = {
   removeFriend: 'app:remove-friend'
 } as const
 
-export type Slot = 'skin' | 'back' | 'head' | 'face' | 'neck'
+export type Slot = SlotName
 
 export interface AppSettings {
   tracking: TrackingSettings
@@ -127,6 +131,8 @@ export interface DevpetAppApi {
   onGame(callback: (game: GameView) => void): () => void
   buy(itemId: string): Promise<{ ok: boolean; reason?: string }>
   equip(slot: Slot, itemId: string | null): Promise<GameView>
+  openChest(): Promise<ChestResult>
+  tradeAmber(): Promise<{ ok: boolean; reason?: string }>
   /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
   getHistory(days: number): Promise<Record<string, DayStats>>
   setNotifications(enabled: boolean): Promise<AppSettings>

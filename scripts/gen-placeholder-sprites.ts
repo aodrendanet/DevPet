@@ -881,6 +881,36 @@ const galaxyStars = (f: Frame, spec: Spec, col: number): void => {
     f.onBody(x, y, (i + col) % 3 === 0 ? C.white : C.spark)
   })
 }
+// Carapaces brillantes (exclusivités des coffres) : un éclat qui glisse sur l'or, des reflets
+// holographiques qui défilent d'une frame à l'autre.
+const shellPixels = (f: Frame): number[] =>
+  [...f.shell].filter((i) => {
+    const p = f.px[i]
+    return p === C.shell || p === C.shellLight
+  })
+const goldGlint = (f: Frame, _spec: Spec, col: number): void => {
+  const pts = shellPixels(f).sort((a, b) => (a % FW) + Math.floor(a / FW) - ((b % FW) + Math.floor(b / FW)))
+  if (pts.length === 0) return
+  const i = pts[Math.floor(((col + 0.5) / 4) * pts.length)]!
+  const x = i % FW
+  const y = Math.floor(i / FW)
+  f.onBody(x, y, C.white)
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (f.shell.has((y + dy) * FW + x + dx)) f.onBody(x + dx, y + dy, [255, 244, 176, 255])
+}
+const HOLO: RGBA[] = [
+  [150, 220, 255, 255],
+  [196, 170, 255, 255],
+  [255, 170, 220, 255],
+  [255, 230, 170, 255],
+  [170, 255, 214, 255]
+]
+const holoBands = (f: Frame, _spec: Spec, col: number): void => {
+  for (const i of shellPixels(f)) {
+    const x = i % FW
+    const y = Math.floor(i / FW)
+    f.px[i] = HOLO[Math.floor((x + y + col * 3) / 3) % HOLO.length]!
+  }
+}
 const SKINS: Array<{ id: string; palette: Partial<Record<keyof typeof BASE, RGBA>>; extra?: (f: Frame, spec: Spec, col: number) => void }> = [
   { id: 'mint', palette: { shell: [44, 132, 118, 255], shellLight: [80, 172, 150, 255], seam: [20, 70, 64, 255], spot: [204, 250, 230, 255], body: [130, 222, 180, 255], shade: [82, 180, 140, 255], light: [196, 246, 220, 255], belly: [222, 252, 236, 255], foot: [60, 150, 116, 255] } },
   { id: 'ocean', palette: { shell: [42, 72, 164, 255], shellLight: [74, 112, 204, 255], seam: [20, 32, 92, 255], spot: [214, 232, 255, 255], body: [110, 170, 255, 255], shade: [70, 124, 222, 255], light: [176, 212, 255, 255], belly: [214, 232, 255, 255], foot: [52, 96, 190, 255] } },
@@ -893,6 +923,16 @@ const SKINS: Array<{ id: string; palette: Partial<Record<keyof typeof BASE, RGBA
     id: 'galaxy',
     palette: { shell: [40, 18, 92, 255], shellLight: [82, 50, 152, 255], seam: [20, 8, 50, 255], spot: [255, 232, 110, 255], body: [92, 52, 168, 255], shade: [62, 32, 124, 255], light: [148, 100, 220, 255], belly: [124, 84, 204, 255], foot: [48, 24, 96, 255], cheek: [255, 120, 200, 255] },
     extra: galaxyStars
+  },
+  {
+    id: 'gold-shell',
+    palette: { shell: [226, 168, 38, 255], shellLight: [255, 218, 96, 255], seam: [140, 90, 18, 255], spot: [255, 246, 200, 255], body: [255, 222, 168, 255], shade: [232, 178, 110, 255], light: [255, 240, 206, 255], belly: [255, 248, 228, 255], foot: [190, 130, 64, 255] },
+    extra: goldGlint
+  },
+  {
+    id: 'holo-shell',
+    palette: { shell: [170, 200, 255, 255], shellLight: [220, 230, 255, 255], seam: [96, 92, 170, 255], spot: [255, 255, 255, 255] },
+    extra: holoBands
   }
 ]
 const STAGE_EXTRAS: Record<number, ((f: Frame, spec: Spec) => void) | null> = { 1: null, 2: sprout, 3: flower, 4: star }

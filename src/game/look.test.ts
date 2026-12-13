@@ -51,7 +51,8 @@ describe('catalogue', () => {
     for (const id of ids) expect(id).toMatch(/^[a-z0-9-]{1,32}$/)
     const { existsSync } = await import('node:fs')
     for (const item of CATALOG) {
-      if (item.kind !== 'cosmetic') continue
+      // Auras et traînées sont dessinées par le code (pet/ambient.ts), sans image.
+      if (item.kind !== 'cosmetic' || item.slot === 'aura' || item.slot === 'trail') continue
       const file = item.slot === 'skin' ? `skins/${item.id}-1.png` : `cosmetics/${item.id}.png`
       expect(existsSync(`assets/pets/default/${file}`), file).toBe(true)
     }

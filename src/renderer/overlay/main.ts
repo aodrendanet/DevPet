@@ -26,6 +26,7 @@ import {
   update
 } from '@pet/behavior'
 import { AdaptiveLoop } from '@pet/loop'
+import { AmbientLayer } from '@pet/ambient-layer'
 import { FxLayer } from '@pet/fx'
 import { PetRenderer } from '@pet/pet-renderer'
 import { DragTracker } from '@pet/physics'
@@ -53,6 +54,8 @@ async function main(): Promise<void> {
   const canvas = document.getElementById('stage') as HTMLCanvasElement
   const renderer = new PetRenderer(canvas, [sheet], initial.pet.scale)
   const fx = new FxLayer(document.getElementById('fx') as HTMLCanvasElement)
+  // Aura et traînée (exclusivités des coffres), derrière le pet.
+  const ambient = new AmbientLayer(document.getElementById('ambient') as HTMLCanvasElement)
 
   // Cache des calques déjà décodés (un PNG n'est décodé qu'une fois par session).
   const sheets = new Map<string, Promise<SpriteSheet | null>>()
@@ -80,6 +83,8 @@ async function main(): Promise<void> {
     const behind = loaded.slice(0, plan.bodyIndex).filter((l): l is SpriteSheet => l !== null)
     const front = loaded.slice(plan.bodyIndex + 1).filter((l): l is SpriteSheet => l !== null)
     renderer.setLayers([...behind, body, ...front], behind.length)
+    ambient.setEffects(a.aura ?? null, a.trail ?? null)
+    ambient.render(performance.now() / 1000, pet.body.x, pet.body.y)
     loop.wake()
   }
 
@@ -95,12 +100,9 @@ async function main(): Promise<void> {
     layout = petWindowLayout(renderer.petWidth, renderer.petHeight)
     // Le canvas a la taille de la fenêtre VOULUE (pas de innerWidth, qui vaut 1 px au démarrage).
     renderer.resize(layout.width, layout.height, dpr)
-    fx.resize(layout.width, layout.height, dpr, renderer.spritePixel, {
-      x: layout.offsetX,
-      y: layout.offsetY,
-      width: renderer.petWidth,
-      height: renderer.petHeight
-    })
+    const anchor = { x: layout.offsetX, y: layout.offsetY, width: renderer.petWidth, height: renderer.petHeight }
+    fx.resize(layout.width, layout.height, dpr, renderer.spritePixel, anchor)
+    ambient.resize(layout.width, layout.height, dpr, renderer.spritePixel, anchor)
     world.width = workArea.width
     world.height = workArea.height
     world.petWidth = renderer.petWidth
@@ -140,8 +142,12 @@ async function main(): Promise<void> {
     animator.update(dt)
     placeWindow()
     // Toujours au même endroit dans la fenêtre : ne redessine que si la frame ou le sens change.
-    renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, flipped())
-    return nextWake(pet, animator.msUntilNextFrame())
+    const redrawn = renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, flipped())
+    // Aura : redessinée avec le pet (pas de réveil en plus) ; traînée : tant qu'elle est visible.
+    ambient.update(dt, pet.state === 'walk' || pet.state === 'panic', pet.body.x, pet.body.y)
+    if (redrawn || ambient.busy) ambient.render(performance.now() / 1000, pet.body.x, pet.body.y)
+    const wake = nextWake(pet, animator.msUntilNextFrame())
+    return ambient.busy && wake !== 'frame' ? Math.min(wake, 1000 / 12) : wake
   })
 
   // ---------------------------------------------------------------- traversée des clics
@@ -233,7 +239,10 @@ async function main(): Promise<void> {
 
   api.onVisibility((visible) => {
     visibleNow = visible
-    if (!visible) fx.clear()
+    if (!visible) {
+      fx.clear()
+      ambient.clear()
+    }
     if (visible) {
       renderer.invalidate()
       loop.start()

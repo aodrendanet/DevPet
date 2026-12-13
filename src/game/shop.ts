@@ -5,10 +5,20 @@
 //   - back  : dessiné DERRIÈRE le corps (cape, ailes…) ;
 //   - neck, face, head : par-dessus le corps, dans cet ordre (le chapeau passe au-dessus de tout).
 // Un emplacement par zone : équiper un chapeau remplace le précédent.
+//
+// Deux emplacements d'EFFETS, sans PNG : ils sont dessinés par le code (pet/ambient.ts) :
+//   - aura  : animée autour du pet ;
+//   - trail : traînée laissée derrière lui quand il marche.
+// Les objets `chestOnly` ne s'achètent pas : on les trouve seulement dans les coffres (chests.ts).
 import { STREAK_RULES } from './streak'
 
-export type Slot = 'skin' | 'back' | 'head' | 'face' | 'neck'
-export const SLOTS: readonly Slot[] = ['skin', 'back', 'head', 'face', 'neck']
+export type Slot = 'skin' | 'back' | 'head' | 'face' | 'neck' | 'aura' | 'trail'
+export const SLOTS: readonly Slot[] = ['skin', 'back', 'head', 'face', 'neck', 'aura', 'trail']
+/** Emplacements dessinés avec des PNG (calques de la spritesheet). */
+export const SPRITE_SLOTS: readonly Slot[] = ['skin', 'back', 'head', 'face', 'neck']
+/** Emplacements dessinés par le code (aura, traînée). */
+export const EFFECT_SLOTS = ['aura', 'trail'] as const
+export type EffectSlot = (typeof EFFECT_SLOTS)[number]
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
 export const RARITIES: readonly Rarity[] = ['common', 'rare', 'epic', 'legendary']
@@ -24,6 +34,8 @@ export interface Cosmetic {
   minStage?: 2 | 3 | 4
   /** Le calque bouge d'une frame à l'autre (hélice, flammes, étoiles…). */
   animated?: boolean
+  /** Introuvable en boutique : seulement dans les coffres. */
+  chestOnly?: boolean
 }
 
 export interface Consumable {
@@ -46,6 +58,18 @@ const c = (
   price: number,
   extra: Pick<Cosmetic, 'minStage' | 'animated'> = {}
 ): Cosmetic => ({ kind: 'cosmetic', id, name, slot, rarity, price, ...extra })
+
+/** Exclusivité des coffres (pas de prix : elle ne s'achète pas). */
+const x = (id: string, name: string, slot: Slot, rarity: Rarity): Cosmetic => ({
+  kind: 'cosmetic',
+  id,
+  name,
+  slot,
+  rarity,
+  price: 0,
+  animated: true,
+  chestOnly: true
+})
 
 export const CATALOG: readonly ShopItem[] = [
   {
@@ -91,7 +115,22 @@ export const CATALOG: readonly ShopItem[] = [
   c('ocean', 'Ocean skin', 'skin', 'rare', 600),
   c('berry', 'Berry skin', 'skin', 'rare', 600),
   c('midnight', 'Midnight skin', 'skin', 'epic', 1000),
-  c('galaxy', 'Galaxy skin', 'skin', 'legendary', 2500, { minStage: 2, animated: true })
+  c('galaxy', 'Galaxy skin', 'skin', 'legendary', 2500, { minStage: 2, animated: true }),
+  // ── Exclusivités des coffres ──
+  // Auras
+  x('fireflies', 'Firefly friends', 'aura', 'rare'),
+  x('snowfall', 'Pocket snowfall', 'aura', 'rare'),
+  x('pixel-flames', 'Pixel flames', 'aura', 'epic'),
+  x('rainbow-ring', 'Rainbow ring', 'aura', 'legendary'),
+  // Traînées
+  x('footprints', 'Footprints', 'trail', 'common'),
+  x('leaf-trail', 'Falling leaves', 'trail', 'common'),
+  x('stardust', 'Stardust', 'trail', 'rare'),
+  x('code-trail', 'Code trail', 'trail', 'epic'),
+  x('rainbow-trail', 'Rainbow trail', 'trail', 'legendary'),
+  // Carapaces brillantes
+  x('gold-shell', 'Golden shell', 'skin', 'epic'),
+  x('holo-shell', 'Holo shell', 'skin', 'legendary')
 ]
 
 export const itemById = (id: string): ShopItem | undefined => CATALOG.find((i) => i.id === id)
@@ -116,6 +155,7 @@ export function buy(w: Wallet, id: string, stage: number): BuyResult {
   const item = itemById(id)
   if (!item) return { ok: false, reason: 'Unknown item' }
   if (item.kind === 'cosmetic') {
+    if (item.chestOnly) return { ok: false, reason: 'Only found in chests' }
     if (w.owned.includes(id)) return { ok: false, reason: 'Already owned' }
     if (item.minStage && stage < item.minStage) return { ok: false, reason: `Unlocks at evolution ${item.minStage}` }
   } else if (w.freezes >= item.max) {
@@ -151,3 +191,9 @@ export function equip(w: Wallet, slot: Slot, id: string | null): boolean {
  */
 export const equippedLayers = (w: Pick<Wallet, 'equipped'>): string[] =>
   (['skin', 'head', 'back', 'face', 'neck'] as const).map((s) => w.equipped[s]).filter((id): id is string => !!id)
+
+/** Aura et traînée portées (null : rien). */
+export const equippedEffects = (w: Pick<Wallet, 'equipped'>): Record<EffectSlot, string | null> => ({
+  aura: w.equipped.aura ?? null,
+  trail: w.equipped.trail ?? null
+})

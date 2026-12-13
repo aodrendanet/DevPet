@@ -214,6 +214,8 @@ async function bootstrap(): Promise<void> {
 
   ipcMain.handle(APP_IPC.getGame, () => game.view())
   ipcMain.handle(APP_IPC.buy, (_e, id: unknown) => (typeof id === 'string' ? game.buy(id) : { ok: false }))
+  ipcMain.handle(APP_IPC.openChest, () => game.openChest())
+  ipcMain.handle(APP_IPC.tradeAmber, () => game.tradeAmber())
   ipcMain.handle(APP_IPC.equip, (_e, slot: unknown, id: unknown) =>
     game.equip(String(slot), typeof id === 'string' ? id : null)
   )

@@ -1,7 +1,7 @@
 // Relie la partie (game/game.ts, pure) au reste de l'app : gains venant du tracker, sauvegarde
 // (game.json), notifications, apparence du pet, fenêtre de stats.
 import type { LiveStatus } from '@shared/activity'
-import type { GameView, PetAppearance, PetFx } from '@shared/game'
+import type { ChestResult, GameView, PetAppearance, PetFx } from '@shared/game'
 import type { Slot } from '@shared/ipc'
 import type { PetReaction } from '@shared/mood'
 import { formatDuration } from '@shared/format'
@@ -66,7 +66,7 @@ export class GameController {
   }
 
   appearance(): PetAppearance {
-    return { stage: this.game.state.stage, cosmetics: this.game.layers() }
+    return { stage: this.game.state.stage, cosmetics: this.game.layers(), ...this.game.effects() }
   }
 
   view(): GameView {
@@ -79,6 +79,21 @@ export class GameController {
       this.changed(true)
       this.out.fx({ kind: 'purchase' })
     }
+    return result
+  }
+
+  openChest(): ChestResult {
+    const result = this.game.openChest(Math.random)
+    if (result.ok) {
+      this.changed(false)
+      this.out.fx({ kind: 'chest', rarity: result.rarity })
+    }
+    return result
+  }
+
+  tradeAmber(): { ok: boolean; reason?: string } {
+    const result = this.game.tradeCoins(this.dayKey)
+    if (result.ok) this.changed(false)
     return result
   }
 
@@ -124,7 +139,7 @@ export class GameController {
         case 'level-up':
           this.out.react('happy')
           this.out.fx({ kind: 'level-up', level: e.level })
-          this.out.notify(`Level ${e.level}!`, 'Your pet is getting stronger. Keep coding!')
+          this.out.notify(`Level ${e.level}!`, `Your pet is getting stronger. +${e.amber} amber.`)
           break
         case 'evolved':
           appearance = true
@@ -135,13 +150,13 @@ export class GameController {
         case 'achievement':
           this.out.react('happy')
           this.out.fx({ kind: 'achievement', reward: e.reward })
-          this.out.notify(`Achievement: ${e.name}`, `${e.description} — +${e.reward} coins`)
+          this.out.notify(`Achievement: ${e.name}`, `${e.description}. +${e.reward} coins, +${e.amber} amber.`)
           break
         case 'streak-bonus':
           this.out.fx({ kind: 'streak', days: e.streak })
           this.out.notify(
             `${e.streak}-day streak`,
-            `Today counts! +${e.coins} coins. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`
+            `Today counts! +${e.coins} coins, +${e.amber} amber. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`
           )
           break
       }

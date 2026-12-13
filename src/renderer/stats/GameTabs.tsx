@@ -4,18 +4,13 @@ import { useState } from 'react'
 import roomUrl from '@assets/ui/room.png'
 import closetUrl from '@assets/ui/closet.png'
 import { formatDuration } from '@shared/format'
-import type { AchievementView, GameView, ShopItemView } from '@shared/game'
-import type { Slot } from '@shared/ipc'
-import { confettiFrom, toast, useCountUp } from '../ui/celebrate'
+import type { AchievementView, GameView, ShopItemView, SlotName } from '@shared/game'
+import { confettiFrom, toast } from '../ui/celebrate'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/icons'
+import { Amber, Coins, RARITY_LABEL, SLOT_ICON, SLOT_LABEL, Scene, effectsOf, equippedIds, tryOn } from './bits'
+import { ChestsView, ItemCard } from './Chests'
 import { PetPreview } from './PetPreview'
-
-export const equippedIds = (g: GameView): string[] => g.shop.filter((i) => i.equipped).map((i) => i.id)
-
-const SLOT_LABEL: Record<Slot, string> = { skin: 'Skin', head: 'Head', face: 'Face', neck: 'Neck', back: 'Back' }
-const SLOT_ICON: Record<Slot, IconName> = { skin: 'drop', head: 'hat', face: 'glasses', neck: 'bowtie', back: 'backpack' }
-const RARITY_LABEL = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' } as const
 
 export const ACHIEVEMENT_ICON: Record<string, IconName> = {
   'first-steps': 'flag',
@@ -38,43 +33,7 @@ export const ACHIEVEMENT_ICON: Record<string, IconName> = {
   fashionista: 'crown'
 }
 
-/** Pièce + montant (qui défile quand il change). */
-export function Coins({ value, animate = true }: { value: number; animate?: boolean }): React.JSX.Element {
-  const shown = useCountUp(value)
-  return (
-    <span className="coins">
-      <Icon name="coin" />
-      {(animate ? shown : value).toLocaleString('en-US')}
-    </span>
-  )
-}
-
-/**
- * Décor pixel art (chambre, cabine) avec le pet posé dessus, à la même échelle que lui.
- * `feet` : position des pieds du pet dans le décor, en pixels du décor.
- */
-function Scene(props: {
-  src: string
-  width: number
-  height: number
-  feet: { x: number; y: number }
-  stage: number
-  cosmetics: readonly string[]
-  anim?: Parameters<typeof PetPreview>[0]['anim']
-  className?: string
-}): React.JSX.Element {
-  const S = 4
-  return (
-    <div
-      className={`scene ${props.className ?? ''}`}
-      style={{ width: props.width * S, height: props.height * S, backgroundImage: `url("${props.src}")` }}
-    >
-      <div className="scene-pet" style={{ left: (props.feet.x - 16) * S, top: (props.feet.y - 32) * S }}>
-        <PetPreview stage={props.stage} cosmetics={props.cosmetics} scale={S} anim={props.anim} />
-      </div>
-    </div>
-  )
-}
+const OUTFIT_SLOTS: readonly SlotName[] = ['skin', 'head', 'face', 'neck', 'back', 'aura', 'trail']
 
 // ─── Pet ─────────────────────────────────────────────────────────────────────────────────────
 export function PetTab({ game, openShop }: { game: GameView; openShop(): void }): React.JSX.Element {
@@ -94,6 +53,7 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
           feet={{ x: 52, y: 58 }}
           stage={game.stage.stage}
           cosmetics={equippedIds(game)}
+          {...effectsOf(game, equippedIds(game))}
         />
         <div className="grow pet-info">
           <h2 className="title">{game.stage.name}</h2>
@@ -159,7 +119,7 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
             </button>
           </div>
           <ul className="outfit">
-            {(['skin', 'head', 'face', 'neck', 'back'] as const).map((slot) => {
+            {OUTFIT_SLOTS.map((slot) => {
               const item = worn.find((i) => i.slot === slot)
               return (
                 <li key={slot} className={item ? `r-${item.rarity}` : 'empty'}>
@@ -198,7 +158,7 @@ function EvolutionPath({ game }: { game: GameView }): React.JSX.Element {
 }
 
 // ─── Shop ────────────────────────────────────────────────────────────────────────────────────
-type Filter = 'all' | Slot | 'items'
+type Filter = 'all' | SlotName | 'items'
 const FILTERS: Array<{ id: Filter; label: string; icon?: IconName }> = [
   { id: 'all', label: 'All' },
   { id: 'skin', label: 'Skins', icon: 'drop' },
@@ -206,6 +166,8 @@ const FILTERS: Array<{ id: Filter; label: string; icon?: IconName }> = [
   { id: 'face', label: 'Face', icon: 'glasses' },
   { id: 'neck', label: 'Neck', icon: 'bowtie' },
   { id: 'back', label: 'Back', icon: 'backpack' },
+  { id: 'aura', label: 'Auras', icon: 'aura' },
+  { id: 'trail', label: 'Trails', icon: 'trail' },
   { id: 'items', label: 'Items', icon: 'snowflake' }
 ]
 const PREVIEW_ANIMS = [
@@ -214,8 +176,10 @@ const PREVIEW_ANIMS = [
   { id: 'happy', label: 'Happy' },
   { id: 'type', label: 'Code' }
 ] as const
+type ShopView = 'items' | 'chests'
 
 export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
+  const [view, setView] = useState<ShopView>('items')
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [anim, setAnim] = useState<(typeof PREVIEW_ANIMS)[number]['id']>('idle')
@@ -223,12 +187,21 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
   const selected = game.shop.find((i) => i.id === selectedId) ?? null
 
   // Cabine d'essayage : la tenue actuelle, avec l'objet choisi à la place de celui de son emplacement.
-  const outfit = game.shop.filter((i) => i.equipped && (!selected?.slot || i.slot !== selected.slot)).map((i) => i.id)
-  const tryOn = selected?.slot ? [...outfit, selected.id] : outfit
+  const outfit = tryOn(game, selected)
+  const effects = effectsOf(game, outfit)
+  const select = (id: string | null): void => {
+    setSelectedId(id)
+    // Une traînée ne se voit que pendant la marche : on fait marcher l'aperçu.
+    if (id && game.shop.find((i) => i.id === id)?.slot === 'trail') setAnim('walk')
+  }
 
-  const items = game.shop.filter((i) =>
-    filter === 'all' ? true : filter === 'items' ? i.kind === 'consumable' : i.slot === filter
-  )
+  // Les exclusivités des coffres n'apparaissent dans la boutique que si on les a trouvées, sauf
+  // dans les filtres Auras et Trails (où elles indiquent "Chest only").
+  const items = game.shop.filter((i) => {
+    if (filter === 'items') return i.kind === 'consumable'
+    if (filter !== 'all' && i.slot !== filter) return false
+    return !i.chestOnly || i.owned || filter === 'aura' || filter === 'trail'
+  })
   const ownedCount = game.shop.filter((i) => i.kind === 'cosmetic' && i.owned).length
   const cosmeticCount = game.shop.filter((i) => i.kind === 'cosmetic').length
 
@@ -253,7 +226,7 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
       <aside className="panel fitting-room">
         <div className="header-line">
           <h2>Fitting room</h2>
-          <Coins value={game.coins} />
+          {view === 'chests' ? <Amber value={game.amber} /> : <Coins value={game.coins} />}
         </div>
         <Scene
           src={closetUrl}
@@ -261,7 +234,9 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
           height={56}
           feet={{ x: 36, y: 49 }}
           stage={game.stage.stage}
-          cosmetics={tryOn}
+          cosmetics={outfit}
+          aura={effects.aura}
+          trail={effects.trail}
           anim={anim}
           className={selected ? `r-${selected.rarity}` : ''}
         />
@@ -273,7 +248,14 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
           ))}
         </div>
         {selected ? (
-          <ItemDetails item={selected} game={game} busy={busy} onBuy={buy} onToggle={toggle} />
+          <ItemDetails
+            item={selected}
+            game={game}
+            busy={busy}
+            onBuy={buy}
+            onToggle={toggle}
+            showChests={() => setView('chests')}
+          />
         ) : (
           <p className="muted small center">Click an item to try it on.</p>
         )}
@@ -289,72 +271,57 @@ export function ShopTab({ game }: { game: GameView }): React.JSX.Element {
       </aside>
 
       <section className="shop-main">
-        <div className="chips">
-          {FILTERS.map((f) => (
-            <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.icon && <Icon name={f.icon} />}
-              {f.label}
-            </button>
-          ))}
+        <div className="shop-views" role="tablist" aria-label="Shop">
+          <button role="tab" aria-selected={view === 'items'} onClick={() => setView('items')}>
+            <Icon name="bag" scale={3} />
+            Items
+          </button>
+          <button role="tab" aria-selected={view === 'chests'} onClick={() => setView('chests')}>
+            <Icon name="chest" scale={3} />
+            Chests
+            {game.amber >= game.chest.price && <span className="count" title="You can open a chest">!</span>}
+          </button>
         </div>
-        <div className="shop-grid">
-          {items.map((item) => {
-            const locked = item.minStage !== null && game.stage.stage < item.minStage && !item.owned
-            const affordable = game.coins >= item.price
-            return (
-              <button
-                key={item.id}
-                className={`shop-card r-${item.rarity} ${item.equipped ? 'equipped' : ''} ${
-                  selectedId === item.id ? 'selected' : ''
-                } ${locked ? 'locked' : ''}`}
-                aria-pressed={selectedId === item.id}
-                onClick={() => setSelectedId(selectedId === item.id ? null : item.id)}
-              >
-                <span className={`rarity-text ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
-                {item.animated && (
-                  <span className="anim-tag" title="Animated">
-                    <Icon name="sparkle" />
-                  </span>
-                )}
-                <div className="card-art">
-                  {item.kind === 'cosmetic' ? (
-                    <PetPreview stage={item.slot === 'skin' ? game.stage.stage : 1} cosmetics={[item.id]} scale={2} still />
-                  ) : (
-                    <Icon name="snowflake" scale={5} />
-                  )}
-                </div>
-                <span className="name">{item.name}</span>
-                <span className="card-foot">
-                  {item.equipped ? (
-                    <span className="status on">Wearing</span>
-                  ) : item.owned ? (
-                    <span className="status">Owned</span>
-                  ) : locked ? (
-                    <span className="status lock">
-                      <Icon name="lock" /> Evolution {item.minStage}
-                    </span>
-                  ) : item.kind === 'consumable' && item.count !== null && item.max !== null && item.count >= item.max ? (
-                    <span className="status">
-                      {item.count} of {item.max}
-                    </span>
-                  ) : (
-                    <span className={`price ${affordable ? '' : 'short'}`}>
-                      <Icon name="coin" />
-                      {item.price.toLocaleString('en-US')}
-                    </span>
-                  )}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-        <p className="muted small">
-          Coins come from real progress: coding time, saves, changed lines and commits (with hourly caps), plus streak
-          bonuses and achievements.
-        </p>
+        {view === 'chests' ? (
+          <ChestsView game={game} selectedId={selectedId} onSelect={select} />
+        ) : (
+          <>
+            <div className="chips">
+              {FILTERS.map((f) => (
+                <button key={f.id} className="chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
+                  {f.icon && <Icon name={f.icon} />}
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div className="shop-grid">
+              {items.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  game={game}
+                  selected={selectedId === item.id}
+                  onClick={() => select(selectedId === item.id ? null : item.id)}
+                />
+              ))}
+            </div>
+            <p className="muted small">
+              Coins come from real progress: coding time, saves, changed lines and commits (with hourly caps), plus
+              streak bonuses and achievements.
+            </p>
+          </>
+        )}
       </section>
     </div>
   )
+}
+
+/** Texte d'un objet sans description propre. */
+function describe(item: ShopItemView): string {
+  if (item.description) return item.description
+  if (item.slot === 'aura') return 'An animated aura around your pet, on your desktop too.'
+  if (item.slot === 'trail') return 'Left behind your pet while it walks across your desktop.'
+  return `${SLOT_LABEL[item.slot!]} item${item.animated ? ', animated' : ''}.`
 }
 
 function ItemDetails(props: {
@@ -363,6 +330,7 @@ function ItemDetails(props: {
   busy: boolean
   onBuy(item: ShopItemView, el: HTMLElement | null): Promise<void>
   onToggle(item: ShopItemView): void
+  showChests(): void
 }): React.JSX.Element {
   const { item, game } = props
   const locked = item.minStage !== null && game.stage.stage < item.minStage && !item.owned
@@ -375,12 +343,16 @@ function ItemDetails(props: {
         <span className={`rarity-text ${item.rarity}`}>{RARITY_LABEL[item.rarity]}</span>
       </div>
       <p className="muted small">
-        {item.description ?? `${SLOT_LABEL[item.slot!]} item${item.animated ? ', animated' : ''}.`}
+        {describe(item)}
         {item.kind === 'consumable' && ` You have ${item.count} of ${item.max}.`}
       </p>
       {item.owned ? (
         <button className={item.equipped ? 'wide' : 'primary wide'} onClick={() => props.onToggle(item)}>
           {item.equipped ? 'Take off' : 'Wear it'}
+        </button>
+      ) : item.chestOnly ? (
+        <button className="wide" onClick={props.showChests}>
+          <Icon name="chest" /> Only found in chests
         </button>
       ) : locked ? (
         <button className="wide" disabled>

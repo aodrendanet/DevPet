@@ -467,6 +467,39 @@ const ICON_GRIDS = {
     '.krrprrk.',
     '.kkkkkkk.'
   ],
+  amber: [
+    '..kkkkk..',
+    '.kyyoook.',
+    'kyoNoNook',
+    'koooNooYk',
+    'kooNNNoYk',
+    'kooNNNoYk',
+    '.kooooYk.',
+    '..kYYYk..',
+    '...kkk...'
+  ],
+  aura: [
+    '....y....',
+    '.c.....p.',
+    '.........',
+    '...kkk...',
+    'y..krk..y',
+    '...kkk...',
+    '.........',
+    '.p.....c.',
+    '....y....'
+  ],
+  trail: [
+    '......kk.',
+    '.....knnk',
+    '.....knnk',
+    '......kk.',
+    '.kk......',
+    'knnk.....',
+    'knnk.....',
+    '.kk......',
+    '.........'
+  ],
   'level-up': [
     '....k....',
     '...kgk...',

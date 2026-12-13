@@ -5,11 +5,25 @@
 //   - chaque point de progrès (tracker, déjà plafonné par heure) = 1 pièce + 1 XP ;
 //   - bonus de série quand la journée compte (15 min) : 10 × série (max 7 jours) ;
 //   - pièces de chaque succès débloqué.
+// L'ambre (coffres) se gagne aux ÉTAPES : objectif du jour, série de 7 jours, niveau, succès.
 import type { DayStats } from '@shared/activity'
-import type { GameView } from '@shared/game'
+import type { ChestResult, GameView } from '@shared/game'
 import { ACHIEVEMENTS, newlyUnlocked, totalsOf } from './achievements'
+import {
+  AMBER,
+  CHEST,
+  type ChestState,
+  type TradeState,
+  amberForAchievement,
+  newChestState,
+  newTradeState,
+  openChest,
+  pityIn,
+  tradeCoins,
+  tradesLeft
+} from './chests'
 import { STAGES, type Stage, levelFor, stageFor } from './progression'
-import { CATALOG, SLOTS, type Slot, type Wallet, buy, equip, equippedLayers } from './shop'
+import { CATALOG, SLOTS, type Slot, type Wallet, buy, equip, equippedEffects, equippedLayers } from './shop'
 import { type StreakState, claimDailyBonus, currentStreak, newStreak, settle } from './streak'
 
 export interface GameState {
@@ -26,13 +40,17 @@ export interface GameState {
   streak: StreakState
   /** Dernier stade d'évolution vu (pour annoncer une évolution une seule fois). */
   stage: number
+  /** Deuxième monnaie (entière) : ouvre les coffres. */
+  amber: number
+  chests: ChestState
+  trades: TradeState
 }
 
 export type GameEvent =
-  | { type: 'level-up'; level: number }
+  | { type: 'level-up'; level: number; amber: number }
   | { type: 'evolved'; stage: Stage }
-  | { type: 'achievement'; name: string; description: string; reward: number }
-  | { type: 'streak-bonus'; coins: number; streak: number }
+  | { type: 'achievement'; name: string; description: string; reward: number; amber: number }
+  | { type: 'streak-bonus'; coins: number; streak: number; amber: number }
 
 export const newGame = (todayKey: string): GameState => ({
   version: 1,
@@ -43,7 +61,10 @@ export const newGame = (todayKey: string): GameState => ({
   equipped: {},
   achievements: {},
   streak: newStreak(todayKey),
-  stage: 1
+  stage: 1,
+  amber: AMBER.starter,
+  chests: newChestState(),
+  trades: newTradeState()
 })
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -79,6 +100,16 @@ export function normalizeGame(raw: unknown, todayKey: string): GameState {
     g.streak.bonusPaidFor = typeof s.bonusPaidFor === 'string' ? s.bonusPaidFor : null
   }
   g.stage = Math.min(4, Math.max(1, Math.floor(num(raw.stage)) || 1))
+  // Sauvegarde d'avant les coffres : pas de champ `amber` → le cadeau de bienvenue.
+  g.amber = raw.amber === undefined ? AMBER.starter : Math.floor(num(raw.amber))
+  if (isRecord(raw.chests)) {
+    g.chests.opened = Math.floor(num(raw.chests.opened))
+    g.chests.sinceEpic = Math.min(CHEST.pity, Math.floor(num(raw.chests.sinceEpic)))
+  }
+  if (isRecord(raw.trades) && typeof raw.trades.week === 'string' && dayKeyRe.test(raw.trades.week)) {
+    g.trades.week = raw.trades.week
+    g.trades.count = Math.min(AMBER.trade.perWeek, Math.floor(num(raw.trades.count)))
+  }
   return g
 }
 
@@ -107,7 +138,10 @@ export class Game {
     this.state.xp += points
     this.addCoins(points)
     const after = levelFor(this.state.xp).level
-    return after > before ? [{ type: 'level-up', level: after }] : []
+    if (after <= before) return []
+    const amber = (after - before) * AMBER.levelUp
+    this.state.amber += amber
+    return [{ type: 'level-up', level: after, amber }]
   }
 
   /** Règle série, bonus, évolutions et succès. À appeler régulièrement (et au changement de jour). */
@@ -117,7 +151,10 @@ export class Game {
     const bonus = claimDailyBonus(this.state.streak, this.days, todayKey)
     if (bonus > 0) {
       this.addCoins(bonus)
-      events.push({ type: 'streak-bonus', coins: bonus, streak: currentStreak(this.state.streak, this.days, todayKey) })
+      const streak = currentStreak(this.state.streak, this.days, todayKey)
+      const amber = AMBER.dailyGoal + (streak > 0 && streak % AMBER.streakEvery === 0 ? AMBER.streakMilestone : 0)
+      this.state.amber += amber
+      events.push({ type: 'streak-bonus', coins: bonus, streak, amber })
     }
 
     const stage = stageFor(this.totalSeconds())
@@ -134,7 +171,9 @@ export class Game {
     for (const a of newlyUnlocked(this.state.achievements, totals)) {
       this.state.achievements[a.id] = now
       this.addCoins(a.reward)
-      events.push({ type: 'achievement', name: a.name, description: a.description, reward: a.reward })
+      const amber = amberForAchievement(a.reward)
+      this.state.amber += amber
+      events.push({ type: 'achievement', name: a.name, description: a.description, reward: a.reward, amber })
     }
     return events
   }
@@ -162,9 +201,31 @@ export class Game {
     return equip(this.wallet(), slot, id)
   }
 
+  /** Ouvre un coffre (payé en ambre). `rng` injecté pour les tests. */
+  openChest(rng: () => number): ChestResult {
+    const w = { amber: this.state.amber, owned: this.state.owned }
+    const result = openChest(w, this.state.chests, rng)
+    this.state.amber = w.amber
+    return result
+  }
+
+  /** Échange des pièces contre de l'ambre (limité par semaine). */
+  tradeCoins(todayKey: string): { ok: boolean; reason?: string } {
+    const w = { coins: this.state.coins, amber: this.state.amber }
+    const result = tradeCoins(w, this.state.trades, todayKey)
+    this.state.coins = w.coins
+    this.state.amber = w.amber
+    return result
+  }
+
   /** Cosmétiques à dessiner sur le pet, dans l'ordre. */
   layers(): string[] {
     return equippedLayers(this.state)
+  }
+
+  /** Aura et traînée portées. */
+  effects(): { aura: string | null; trail: string | null } {
+    return equippedEffects(this.state)
   }
 
   view(todayKey: string): GameView {
@@ -175,6 +236,28 @@ export class Game {
     const totals = totalsOf(this.days, best, this.progressTotals())
     return {
       coins: Math.floor(this.state.coins),
+      amber: this.state.amber,
+      chest: {
+        price: CHEST.price,
+        odds: { ...CHEST.odds },
+        pityIn: pityIn(this.state.chests),
+        pity: CHEST.pity,
+        duplicateRefund: CHEST.duplicateRefund,
+        opened: this.state.chests.opened,
+        trade: {
+          coins: AMBER.trade.coins,
+          amber: AMBER.trade.amber,
+          left: tradesLeft(this.state.trades, todayKey),
+          perWeek: AMBER.trade.perWeek
+        },
+        earn: {
+          dailyGoal: AMBER.dailyGoal,
+          streakMilestone: AMBER.streakMilestone,
+          streakEvery: AMBER.streakEvery,
+          levelUp: AMBER.levelUp,
+          achievement: [amberForAchievement(0), amberForAchievement(Infinity)]
+        }
+      },
       earned: Math.floor(this.state.earned),
       xp: Math.floor(this.state.xp),
       level: levelFor(this.state.xp),
@@ -196,6 +279,7 @@ export class Game {
         rarity: item.rarity,
         animated: item.kind === 'cosmetic' && item.animated === true,
         slot: item.kind === 'cosmetic' ? item.slot : null,
+        chestOnly: item.kind === 'cosmetic' && item.chestOnly === true,
         description: item.kind === 'consumable' ? item.description : null,
         minStage: item.kind === 'cosmetic' ? (item.minStage ?? null) : null,
         owned: item.kind === 'cosmetic' ? this.state.owned.includes(item.id) : false,

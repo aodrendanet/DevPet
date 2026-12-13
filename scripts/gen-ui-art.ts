@@ -1,6 +1,8 @@
 // Génère les décors pixel art des fenêtres (npm run gen:ui) :
 //  - assets/ui/room.png   : la chambre du pet (onglet Pet), 104×64 ;
-//  - assets/ui/closet.png : la cabine d'essayage (boutique), 72×56.
+//  - assets/ui/closet.png : la cabine d'essayage (boutique), 72×56 ;
+//  - assets/ui/chest-closed.png, chest-open.png : le coffre (onglet Chests), 24×24 ;
+//  - assets/ui/rays-<rareté>.png : rayons de lumière de l'ouverture, 4 images de 48×48.
 // Ils sont affichés à l'échelle 4, comme le pet posé dessus : les pixels font tous la même taille.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -82,6 +84,15 @@ class Canvas {
         this.px(x, y, rings[ring]!)
       }
     }
+  }
+  /** Pixel avec transparence (les autres méthodes dessinent opaque). */
+  pxa(x: number, y: number, c: RGB, a: number): void {
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return
+    const i = (y * this.w + x) * 4
+    this.png.data[i] = c[0]
+    this.png.data[i + 1] = c[1]
+    this.png.data[i + 2] = c[2]
+    this.png.data[i + 3] = a
   }
   save(file: string): void {
     mkdirSync(dirname(file), { recursive: true })
@@ -255,7 +266,88 @@ function closet(): Canvas {
   return c
 }
 
+/** Coffre en bois cerclé d'or, fermé ou ouvert (lumière qui sort). Fond transparent. */
+function chest(open: boolean): Canvas {
+  const c = new Canvas(24, 24)
+  const wood = hex('#a8703f')
+  const woodLight = hex('#c88a52')
+  const woodDark = hex('#6b4426')
+  const inside = hex('#2a160c')
+  const glow = hex('#fff1a8')
+  const top = 11 // haut du corps
+  // Corps.
+  c.rect(1, top, 22, 12, C.ink)
+  c.rect(2, top + 1, 20, 10, wood)
+  c.rect(2, top + 1, 20, 1, woodLight)
+  for (const y of [top + 4, top + 8]) c.rect(2, y, 20, 1, woodDark)
+  c.rect(1, 23, 22, 1, C.ink)
+  if (!open) {
+    // Couvercle bombé.
+    c.rect(2, 4, 20, 8, C.ink)
+    c.rect(1, 6, 22, 6, C.ink)
+    c.rect(3, 5, 18, 6, wood)
+    c.rect(2, 7, 20, 4, wood)
+    c.rect(3, 5, 18, 1, woodLight)
+    c.rect(2, 11, 20, 1, woodDark)
+  } else {
+    // Couvercle basculé en arrière : on voit son revers, et l'intérieur qui brille.
+    c.rect(2, 0, 20, 6, C.ink)
+    c.rect(3, 1, 18, 4, woodDark)
+    c.rect(3, 4, 18, 1, wood)
+    c.rect(1, 6, 22, 6, C.ink)
+    c.rect(2, 7, 20, 4, inside)
+    c.rect(4, 8, 16, 3, glow)
+    c.rect(6, 7, 12, 1, glow)
+  }
+  // Cerclages et serrure dorés.
+  for (const x of [5, 17]) {
+    c.rect(x, open ? 1 : 5, 2, open ? 4 : 6, C.goldDark)
+    c.rect(x, top + 1, 2, 10, C.goldDark)
+    c.rect(x, top + 1, 1, 10, C.gold)
+  }
+  if (!open) {
+    c.rect(10, 9, 4, 5, C.ink)
+    c.rect(11, 10, 2, 3, C.gold)
+    c.px(11, 11, C.ink)
+  } else {
+    c.rect(10, top + 1, 4, 3, C.ink)
+    c.rect(11, top + 1, 2, 2, C.gold)
+  }
+  // Transparence autour (le canvas démarre transparent ; on ne touche qu'aux pixels dessinés).
+  return c
+}
+
+/** Rayons de lumière, opacité par paliers, dans la couleur d'une rareté. */
+/**
+ * Rayons de l'ouverture : 4 images de 48×48 côte à côte (bande de 192×48). Chaque image est
+ * tournée d'un quart de période de plus : jouées en boucle, les rayons tournent "en pixel art",
+ * sans faire pivoter l'image (ce qui la brouillerait). Couleurs pleines, assombries vers le bord.
+ */
+function rays(color: string): Canvas {
+  const c = new Canvas(48 * 4, 48)
+  const base = hex(color)
+  const shade = (f: number): RGB => [Math.round(base[0] * f), Math.round(base[1] * f), Math.round(base[2] * f)]
+  const tones = [base, shade(0.78), shade(0.56)]
+  for (let f = 0; f < 4; f++)
+    for (let y = 0; y < 48; y++)
+      for (let x = 0; x < 48; x++) {
+        const dx = x + 0.5 - 24
+        const dy = y + 0.5 - 24
+        const d = Math.hypot(dx, dy)
+        // 16 secteurs, un sur deux allumé : période d'1/8 de tour, parcourue en 4 images.
+        const a = (Math.atan2(dy, dx) / (Math.PI * 2) + 1 + f / 32) % 1
+        const ray = Math.floor(a * 16) % 2 === 0
+        if (d < 6) c.pxa(f * 48 + x, y, base, 255)
+        else if (ray && d < 24) c.pxa(f * 48 + x, y, tones[d < 11 ? 0 : d < 17 ? 1 : 2]!, 255)
+      }
+  return c
+}
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'ui')
 room().save(join(root, 'room.png'))
 closet().save(join(root, 'closet.png'))
+chest(false).save(join(root, 'chest-closed.png'))
+chest(true).save(join(root, 'chest-open.png'))
+const RARITY_COLORS = { common: '#c9d6cf', rare: '#5fb4ff', epic: '#c08cff', legendary: '#ffd23f' }
+for (const [rarity, color] of Object.entries(RARITY_COLORS)) rays(color).save(join(root, `rays-${rarity}.png`))
 console.log('UI art written to', root)

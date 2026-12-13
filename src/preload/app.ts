@@ -26,6 +26,8 @@ const api: DevpetAppApi = {
   },
   buy: (itemId) => ipcRenderer.invoke(APP_IPC.buy, String(itemId)),
   equip: (slot, itemId) => ipcRenderer.invoke(APP_IPC.equip, String(slot), itemId === null ? null : String(itemId)),
+  openChest: () => ipcRenderer.invoke(APP_IPC.openChest),
+  tradeAmber: () => ipcRenderer.invoke(APP_IPC.tradeAmber),
   getHistory: (days) => ipcRenderer.invoke(APP_IPC.getHistory, Number(days)),
   setNotifications: (enabled) => ipcRenderer.invoke(APP_IPC.setNotifications, enabled === true),
   setAutoStart: (enabled) => ipcRenderer.invoke(APP_IPC.setAutoStart, enabled === true),

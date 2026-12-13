@@ -16,6 +16,13 @@ const OUTLINE = '#2e2244'
 const WHITE = '#ffffff'
 const CONFETTI = ['#ff6b8b', '#6bd4ff', '#ffd34d', '#8ff0a4', '#c592ff', '#ff9f4d']
 const FLAMES = ['#ff8c28', '#ffec78', '#ff5a3c']
+/** Couleurs des confettis selon la rareté (la 1re sert aussi pour le texte). */
+const RARITY_FX = {
+  common: ['#d8e6df', '#9fb8ad', '#ffffff'],
+  rare: ['#6bd4ff', '#a6ecff', '#3a8fd8'],
+  epic: ['#d29bff', '#ff8fd8', '#9c6bff'],
+  legendary: ['#ffd23f', '#ff9a3c', '#fff1a8', '#e2583e']
+} as const
 
 interface Particle {
   kind: 'coin' | 'spark' | 'confetti' | 'ring' | 'text'
@@ -186,6 +193,16 @@ export class FxLayer {
         this.text(`${fx.days} DAY STREAK`, 4, '#ffb070', 0, 2)
         this.burst(20, 'confetti', 65, FLAMES)
         break
+      case 'chest': {
+        // Coffre ouvert dans la boutique : le pet fête la trouvaille, plus fort si elle est rare.
+        const colors = RARITY_FX[fx.rarity]
+        const big = fx.rarity === 'epic' || fx.rarity === 'legendary'
+        this.text(fx.rarity === 'legendary' ? 'LEGENDARY!' : fx.rarity === 'epic' ? 'EPIC!' : 'NEW!', top - 9, colors[0]!, 0, 1.8)
+        this.burst(big ? 34 : 18, 'confetti', big ? 80 : 65, colors)
+        this.sparkleAround(big ? 16 : 8)
+        if (fx.rarity === 'legendary') this.add({ kind: 'ring', x: this.petCenterU, y: this.petMidU, life: 0.8, color: colors[0]! })
+        break
+      }
     }
     this.start()
   }

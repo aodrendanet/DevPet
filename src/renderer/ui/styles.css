@@ -31,6 +31,7 @@
   --rare: #5fb4ff;
   --epic: #c08cff;
   --legendary: #ffd23f;
+  --amber: #ffb04a;
   /* Un "pixel" de l'interface. Contours et ombres en sont des multiples. */
   --px: 3px;
   --pixel-font: 'Jersey 10', 'Segoe UI', sans-serif;
@@ -51,6 +52,7 @@ input[type='password'],
 .toast-card,
 .scene,
 .stat,
+.shop-views button,
 .leaderboard li,
 .error-banner {
   --frame: var(--ink);
@@ -1217,5 +1219,266 @@ label {
   }
   .progress > div {
     transition: none;
+  }
+}
+
+/* ─── Aura et traînée (aperçus) ──────────────────────────────────────────────────────── */
+.pet-fx {
+  position: relative;
+}
+.effect-canvas {
+  position: absolute;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.pet-fx .pet-preview {
+  position: relative;
+}
+.card-art {
+  width: 100%;
+  overflow: hidden;
+}
+/* La traînée part vers la gauche : on décale le pet pour la montrer. */
+.trail-art {
+  transform: translateX(22px);
+}
+
+/* ─── Coffres ────────────────────────────────────────────────────────────────────────── */
+.coins.amber {
+  color: var(--amber);
+}
+.pixel-img {
+  image-rendering: pixelated;
+  display: block;
+  flex: none;
+}
+.shop-views {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+.shop-views button {
+  --w: var(--px);
+  font-size: 26px;
+  padding: 6px 16px 9px 12px;
+  margin: var(--px);
+  background: var(--panel);
+  color: var(--muted);
+  gap: 10px;
+}
+.shop-views button[aria-selected='true'] {
+  background: var(--raised);
+  color: var(--text);
+  --frame: var(--amber);
+}
+.shop-views button:not([aria-selected='true']) .px-icon {
+  filter: saturate(0.4) brightness(0.8);
+}
+.shop-views .count {
+  background: var(--amber);
+  color: var(--ink);
+  font-size: 18px;
+  line-height: 1;
+  padding: 3px 6px 4px;
+}
+
+.chest-hero {
+  display: flex;
+  gap: 22px;
+  align-items: center;
+}
+.chest-hero .title {
+  margin-bottom: 6px;
+}
+.chest-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 0 20px;
+}
+.chest-open-btn {
+  font-size: 26px;
+  padding: 7px 18px 9px;
+  margin: 6px 2px 14px;
+}
+
+.odds,
+.earn {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.odds li,
+.earn li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--well);
+  padding: 5px 10px;
+}
+.odds .rarity-text {
+  width: 86px;
+}
+.odds .num-font {
+  width: 36px;
+  text-align: right;
+}
+.odds-common > div {
+  background: var(--common);
+}
+.odds-rare > div {
+  background: var(--rare);
+}
+.odds-epic > div {
+  background: var(--epic);
+}
+.odds-legendary > div {
+  background: var(--legendary);
+}
+.earn-amount {
+  font-size: 22px;
+}
+.trade {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.trade .coins {
+  font-size: 1em;
+}
+.status.chest-only {
+  color: var(--amber);
+}
+.shop-card.unfound .card-art {
+  filter: saturate(0.7);
+}
+
+/* Ouverture : le coffre tremble, puis s'ouvre dans un rayon de la couleur de la rareté. */
+.chest-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: grid;
+  place-items: center;
+  background: rgba(6, 14, 13, 0.84);
+}
+.chest-dialog {
+  --frame: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 440px;
+  padding: 22px 26px 24px;
+  outline: none;
+}
+.chest-dialog.r-rare {
+  --frame: var(--rare);
+}
+.chest-dialog.r-epic {
+  --frame: var(--epic);
+}
+.chest-dialog.r-legendary {
+  --frame: var(--legendary);
+}
+.chest-stage {
+  position: relative;
+  width: 288px;
+  height: 288px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.chest-shake {
+  animation: chest-shake 0.9s steps(1) both;
+}
+@keyframes chest-shake {
+  0% {
+    transform: translate(0, 0);
+  }
+  10% {
+    transform: translate(-6px, 0);
+  }
+  20% {
+    transform: translate(6px, 0);
+  }
+  30% {
+    transform: translate(-6px, -6px);
+  }
+  40% {
+    transform: translate(6px, 0);
+  }
+  50% {
+    transform: translate(-12px, 0);
+  }
+  60% {
+    transform: translate(12px, -6px);
+  }
+  70% {
+    transform: translate(-12px, 0);
+  }
+  80% {
+    transform: translate(12px, -12px);
+  }
+  90% {
+    transform: translate(0, -18px);
+  }
+}
+/* Bande de 4 images (rays-*.png) jouée par paliers : les rayons tournent sans flou. */
+.chest-stage.revealed .rays {
+  position: absolute;
+  inset: 0;
+  background-size: 1152px 288px;
+  image-rendering: pixelated;
+  animation: rays-turn 0.8s steps(4) infinite;
+}
+@keyframes rays-turn {
+  to {
+    background-position-x: -1152px;
+  }
+}
+.chest-base {
+  position: absolute;
+  bottom: 0;
+  left: 72px;
+}
+.reveal-pet {
+  position: absolute;
+  left: 64px;
+  bottom: 78px;
+  animation: reveal-pop 0.4s steps(4) both;
+}
+@keyframes reveal-pop {
+  from {
+    transform: translateY(60px) scale(0.4);
+  }
+}
+.reveal-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.reveal-text .rarity-text {
+  font-size: 26px;
+}
+.reveal-text .coins {
+  font-size: 1.3em;
+}
+.reveal-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chest-shake,
+  .chest-stage.revealed .rays,
+  .reveal-pet {
+    animation: none;
   }
 }

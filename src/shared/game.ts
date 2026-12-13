@@ -1,8 +1,14 @@
 // Vue de la partie envoyée aux fenêtres (stats). Calculée par game/game.ts côté main : la
 // fenêtre affiche, elle ne calcule jamais les gains.
 
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
+export type SlotName = 'skin' | 'back' | 'head' | 'face' | 'neck' | 'aura' | 'trail'
+
 export interface GameView {
   coins: number
+  /** Deuxième monnaie : ouvre les coffres. */
+  amber: number
+  chest: ChestView
   earned: number
   xp: number
   level: { level: number; into: number; span: number }
@@ -22,10 +28,12 @@ export interface ShopItemView {
   name: string
   price: number
   kind: 'cosmetic' | 'consumable'
-  rarity: 'common' | 'rare' | 'epic' | 'legendary'
+  rarity: Rarity
   /** Le calque bouge (hélice, flammes…). */
   animated: boolean
-  slot: 'skin' | 'back' | 'head' | 'face' | 'neck' | null
+  slot: SlotName | null
+  /** Introuvable en boutique : seulement dans les coffres. */
+  chestOnly: boolean
   description: string | null
   minStage: number | null
   owned: boolean
@@ -46,10 +54,32 @@ export interface AchievementView {
   unit: 'seconds' | 'count'
 }
 
+export interface ChestView {
+  price: number
+  /** Chances en pourcentage par rareté. */
+  odds: Record<Rarity, number>
+  /** Coffres restants avant la garantie "épique ou mieux" (1 = le prochain). */
+  pityIn: number
+  pity: number
+  duplicateRefund: number
+  opened: number
+  /** Échange pièces → ambre. */
+  trade: { coins: number; amber: number; left: number; perWeek: number }
+  /** Comment gagner de l'ambre (affiché tel quel). */
+  earn: { dailyGoal: number; streakMilestone: number; streakEvery: number; levelUp: number; achievement: [number, number] }
+}
+
+export type ChestResult =
+  | { ok: true; itemId: string; rarity: Rarity; duplicate: boolean; refund: number }
+  | { ok: false; reason: string }
+
 /** Apparence du pet (overlay) : stade d'évolution + cosmétiques portés, dans l'ordre de dessin. */
 export interface PetAppearance {
   stage: number
   cosmetics: string[]
+  /** Effets dessinés par le code (pet/ambient.ts) ; null : aucun. */
+  aura: string | null
+  trail: string | null
 }
 
 /** Effet de récompense joué au-dessus du pet (pièces, niveau, évolution…). */
@@ -59,4 +89,5 @@ export type PetFx =
   | { kind: 'evolve'; stage: number }
   | { kind: 'achievement'; reward: number }
   | { kind: 'purchase' }
+  | { kind: 'chest'; rarity: Rarity }
   | { kind: 'streak'; days: number }

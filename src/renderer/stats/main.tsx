@@ -8,7 +8,8 @@ import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
 import { Bars } from './Bars'
 import { FriendsTab } from './FriendsTab'
-import { ACHIEVEMENT_ICON, AchievementsTab, Coins, PetTab, Pips, ShopTab, equippedIds } from './GameTabs'
+import { ACHIEVEMENT_ICON, AchievementsTab, PetTab, Pips, ShopTab } from './GameTabs'
+import { Amber, Coins, equippedIds } from './bits'
 import { PetPreview } from './PetPreview'
 import { confetti, toast } from '../ui/celebrate'
 import { Toaster } from '../ui/Toaster'
@@ -130,6 +131,9 @@ function StatsApp(): React.JSX.Element {
         </div>
         <span className="counter" title="Coins">
           <Coins value={game.coins} />
+        </span>
+        <span className="counter" title="Amber, for chests">
+          <Amber value={game.amber} />
         </span>
         <span className="counter" title={`${game.streak.current}-day streak`}>
           <Icon name="flame" className={game.streak.current > 0 ? '' : 'off'} />

@@ -47,6 +47,8 @@ function isFx(v: unknown): v is PetFx {
       return n('days')
     case 'purchase':
       return true
+    case 'chest':
+      return fx.rarity === 'common' || fx.rarity === 'rare' || fx.rarity === 'epic' || fx.rarity === 'legendary'
     default:
       return false
   }
