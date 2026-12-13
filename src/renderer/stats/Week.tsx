@@ -81,10 +81,10 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
           )}
         </p>
         <div className="stats-grid">
-          <Stat label="Commits" value={week.commits} />
-          <Stat label="Lines" value={`+${week.linesAdded} / −${week.linesRemoved}`} />
-          <Stat label="Saves" value={week.saves} />
-          <Stat label="Progress points" value={Math.floor(week.points)} />
+          <Stat icon="🚀" label="Commits" value={week.commits} />
+          <Stat icon="📝" label="Lines" value={`+${week.linesAdded} / −${week.linesRemoved}`} />
+          <Stat icon="💾" label="Saves" value={week.saves} />
+          <Stat icon="✨" label="Progress points" value={Math.floor(week.points)} />
         </div>
       </section>
 
@@ -110,7 +110,7 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
         </div>
       </section>
 
-      <section className="panel" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+      <section className="panel grid-2-inner">
         <div>
           <h2>By app</h2>
           <Bars data={week.byApp} labelOf={props.appName} />
@@ -124,9 +124,14 @@ export function Week(props: { todayKey: string; today: DayStats; appName(id: str
   )
 }
 
-export function Stat({ label, value }: { label: string; value: string | number }): React.JSX.Element {
+export function Stat({ label, value, icon }: { label: string; value: string | number; icon?: string }): React.JSX.Element {
   return (
     <div className="stat">
+      {icon && (
+        <span className="stat-icon" aria-hidden>
+          {icon}
+        </span>
+      )}
       <div className="value">{typeof value === 'number' ? value.toLocaleString('en-US') : value}</div>
       <div className="label">{label}</div>
     </div>

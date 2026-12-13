@@ -28,6 +28,9 @@
       "@pet/*": [
         "./src/pet/*"
       ],
+      "@game/*": [
+        "./src/game/*"
+      ],
       "@assets/*": [
         "./assets/*"
       ]
@@ -38,6 +41,10 @@
     "src/renderer/**/*.tsx",
     "src/pet/**/*.ts",
     "src/shared/**/*.ts",
+    "src/game/look.ts",
+    "src/game/shop.ts",
+    "src/game/streak.ts",
+    "src/game/mood.ts",
     "assets/**/*.json"
   ],
   "exclude": [

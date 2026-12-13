@@ -6,6 +6,7 @@
 //   assets/pets/default/spritesheet.json  (manifeste lu par src/pet/spritesheet.ts)
 //   assets/pets/default/evolutions/stage{2,3,4}.png  (corps des évolutions, même grille)
 //   assets/pets/default/cosmetics/<id>.png           (cosmétiques, même grille, calés sur la tête)
+//   assets/pets/default/skins/<id>-<stade>.png       (corps recolorés, un par stade)
 //   resources/tray/icon.png               (32×32)
 //
 // Ce script n'est là que pour avoir un pet AVANT tes vrais sprites. Le jour où tu dessines les
@@ -45,7 +46,28 @@ const BASE = {
   lens: [24, 20, 36, 255],
   white: [250, 250, 255, 255],
   party1: [120, 200, 255, 255],
-  party2: [255, 140, 200, 255]
+  party2: [255, 140, 200, 255],
+  // Cosmétiques ajoutés avec la grande boutique
+  knit: [92, 196, 168, 255],
+  knitDark: [52, 140, 122, 255],
+  fur: [70, 62, 84, 255],
+  furPink: [255, 150, 190, 255],
+  steel: [176, 184, 204, 255],
+  steelDark: [112, 120, 146, 255],
+  horn: [246, 236, 206, 255],
+  wizard: [104, 72, 200, 255],
+  wizardDark: [70, 44, 150, 255],
+  brown: [134, 86, 56, 255],
+  brownDark: [92, 56, 38, 255],
+  heart: [255, 82, 128, 255],
+  cyan: [96, 240, 255, 255],
+  cyanDark: [24, 120, 170, 255],
+  flame: [255, 140, 40, 255],
+  flameHot: [255, 236, 120, 255],
+  feather: [236, 240, 255, 255],
+  featherShade: [184, 196, 232, 255],
+  blue: [84, 140, 255, 255],
+  rotor: [96, 96, 120, 255]
 } satisfies Record<string, RGBA>
 
 /** Palette courante (les évolutions changent la couleur du corps). */
@@ -411,8 +433,10 @@ const root = resolve(import.meta.dirname, '..')
 const petDir = resolve(root, 'assets/pets/default')
 
 /** Dessine toutes les frames avec `render` et écrit la feuille. */
-function writeSheet(path: string, render: (spec: Spec) => Frame): void {
-  const placed = ANIMS.flatMap((a, row) => a.frames.map((spec, col) => ({ f: render(spec), ox: col * FW, oy: row * FH })))
+function writeSheet(path: string, render: (spec: Spec, col: number, anim: string) => Frame): void {
+  const placed = ANIMS.flatMap((a, row) =>
+    a.frames.map((spec, col) => ({ f: render(spec, col, a.name), ox: col * FW, oy: row * FH }))
+  )
   writePng(path, cols * FW, ANIMS.length * FH, placed)
 }
 
@@ -469,78 +493,352 @@ stageExtra = null
 
 // ---------------------------------------------------------------- cosmétiques (boutique)
 // Calques transparents sur la même grille, calés frame par frame sur la tête/le cou du corps.
-const COSMETICS: Record<string, (f: Frame, spec: Spec) => void> = {
-  cap: (f, spec) => {
-    const { cx, top } = head(spec)
-    f.rect(cx - 6, top - 2, 11, 3, C.capBlue)
-    f.rect(cx - 4, top - 3, 7, 1, C.capBlue)
-    f.set(cx - 2, top - 2, C.white)
-    f.rect(cx + 4, top, 6, 1, C.capDark) // visière vers l'avant (le pet regarde à droite)
-  },
-  'party-hat': (f, spec) => {
-    const { cx, top } = head(spec)
-    for (let r = 0; r < 7; r++) {
-      const half = Math.floor(r / 2)
-      f.rect(cx - half, top - 7 + r, half * 2 + 1, 1, r % 2 ? C.party2 : C.party1)
-    }
-    f.rect(cx - 1, top - 9, 3, 2, C.gold)
-  },
-  headphones: (f, spec) => {
-    const { cx, top, ey } = head(spec)
-    const l = Math.round(spec.cx - spec.rx)
-    const r = Math.round(spec.cx + spec.rx) - 1
-    f.rect(l + 2, top - 1, r - l - 3, 1, C.key)
-    f.rect(l + 1, top, 1, 2, C.key)
-    f.rect(r - 1, top, 1, 2, C.key)
-    f.rect(l - 1, ey - 1, 3, 5, C.red)
-    f.rect(r - 1, ey - 1, 3, 5, C.red)
-    f.set(cx, top - 1, C.keyTop)
-  },
-  crown: (f, spec) => {
-    const { cx, top } = head(spec)
-    f.rect(cx - 4, top - 2, 9, 3, C.gold)
-    for (const dx of [-4, 0, 4]) f.rect(cx + dx, top - 4, 1, 2, C.gold)
-    f.set(cx, top - 1, C.petal)
-    f.rect(cx - 4, top, 9, 1, C.goldDark)
-  },
-  shades: (f, spec) => {
-    const { fx, ey } = head(spec)
-    f.rect(fx - 5, ey - 1, 4, 3, C.lens)
-    f.rect(fx + 1, ey - 1, 4, 3, C.lens)
-    f.rect(fx - 1, ey, 2, 1, C.lens)
-    f.rect(fx - 8, ey, 3, 1, C.lens)
-    f.set(fx - 4, ey - 1, C.white)
-    f.set(fx + 2, ey - 1, C.white)
-  },
-  scarf: (f, spec) => {
-    const { neckY } = head(spec)
-    // Bande qui suit la largeur du corps à hauteur du cou.
-    for (let y = neckY; y < neckY + 2; y++) {
-      for (let x = 0; x < FW; x++) {
-        const nx = (x + 0.5 - spec.cx) / spec.rx
-        const ny = (y + 0.5 - spec.cy) / spec.ry
-        if (nx * nx + ny * ny <= 1) f.set(x, y, y === neckY ? C.red : C.redDark)
-      }
-    }
-    const tail = Math.round(spec.cx - spec.rx * 0.5)
-    f.rect(tail, neckY + 2, 2, 3, C.red)
-  },
-  bowtie: (f, spec) => {
-    const { fx, neckY } = head(spec)
-    const y = neckY + 1
-    f.rect(fx - 3, y - 1, 2, 3, C.red)
-    f.rect(fx + 2, y - 1, 2, 3, C.red)
-    f.rect(fx - 1, y, 3, 1, C.redDark)
-  }
+// `col` = index de la frame dans l'animation : les objets "animés" s'en servent (hélice, flammes…).
+// `outline: false` pour les objets ajourés (lunettes) : le contour automatique boucherait les trous.
+type Paint = (f: Frame, spec: Spec, col: number, anim: string) => void
+const COSMETICS: Record<string, { paint: Paint; outline?: boolean }> = {}
+const cosmetic = (id: string, paint: Paint, outline = true): void => {
+  COSMETICS[id] = { paint, outline }
 }
-for (const [id, paint] of Object.entries(COSMETICS)) {
-  writeSheet(resolve(petDir, `cosmetics/${id}.png`), (spec) => {
+
+/** Bords gauche/droit du corps sur la ligne y (pour les objets qui épousent la forme). */
+const bodySpan = (spec: Spec, y: number): [number, number] | null => {
+  const ny = (y + 0.5 - spec.cy) / spec.ry
+  if (Math.abs(ny) > 1) return null
+  const half = spec.rx * Math.sqrt(1 - ny * ny)
+  return [Math.round(spec.cx - half), Math.round(spec.cx + half) - 1]
+}
+/** Rectangle creux (cadre de lunettes, monocle). */
+const frameRect = (f: Frame, x: number, y: number, w: number, h: number, col: RGBA): void => {
+  f.rect(x, y, w, 1, col)
+  f.rect(x, y + h - 1, w, 1, col)
+  f.rect(x, y, 1, h, col)
+  f.rect(x + w - 1, y, 1, h, col)
+}
+
+// --- Tête
+cosmetic('cap', (f, spec) => {
+  const { cx, top } = head(spec)
+  f.rect(cx - 6, top - 2, 11, 3, C.capBlue)
+  f.rect(cx - 4, top - 3, 7, 1, C.capBlue)
+  f.set(cx - 2, top - 2, C.white)
+  f.rect(cx + 4, top, 6, 1, C.capDark) // visière vers l'avant (le pet regarde à droite)
+})
+cosmetic('beanie', (f, spec) => {
+  const { cx, top } = head(spec)
+  f.rect(cx - 5, top - 3, 11, 1, C.knit)
+  f.rect(cx - 6, top - 2, 13, 2, C.knit)
+  for (let x = cx - 5; x <= cx + 5; x += 2) f.set(x, top - 2, C.knitDark) // côtes du tricot
+  f.rect(cx - 7, top, 15, 2, C.knitDark)
+  f.rect(cx - 1, top - 5, 3, 2, C.white) // pompon
+  f.set(cx - 4, top - 3, C.light)
+})
+cosmetic('party-hat', (f, spec) => {
+  const { cx, top } = head(spec)
+  for (let r = 0; r < 7; r++) {
+    const half = Math.floor(r / 2)
+    f.rect(cx - half, top - 7 + r, half * 2 + 1, 1, r % 2 ? C.party2 : C.party1)
+  }
+  f.rect(cx - 1, top - 9, 3, 2, C.gold)
+})
+cosmetic('cat-ears', (f, spec) => {
+  const { cx, top } = head(spec)
+  const ear = (x: number): void => {
+    for (let r = 0; r < 4; r++) {
+      const half = Math.floor(r / 2)
+      f.rect(x - half, top - 4 + r, half * 2 + 1, 1, C.fur)
+    }
+    f.set(x, top - 2, C.furPink)
+    f.set(x, top - 1, C.furPink)
+  }
+  ear(cx - 5)
+  ear(cx + 4)
+  f.rect(cx - 6, top, 12, 1, C.fur) // serre-tête
+})
+cosmetic('headphones', (f, spec) => {
+  const { cx, top, ey } = head(spec)
+  const l = Math.round(spec.cx - spec.rx)
+  const r = Math.round(spec.cx + spec.rx) - 1
+  f.rect(l + 2, top - 1, r - l - 3, 1, C.key)
+  f.rect(l + 1, top, 1, 2, C.key)
+  f.rect(r - 1, top, 1, 2, C.key)
+  f.rect(l - 1, ey - 1, 3, 5, C.red)
+  f.rect(r - 1, ey - 1, 3, 5, C.red)
+  f.set(cx, top - 1, C.keyTop)
+})
+cosmetic('viking', (f, spec) => {
+  const { cx, top } = head(spec)
+  f.rect(cx - 4, top - 3, 9, 1, C.steel)
+  f.rect(cx - 6, top - 2, 13, 2, C.steel)
+  f.rect(cx - 7, top, 15, 1, C.steelDark)
+  f.set(cx - 3, top - 2, C.white)
+  f.rect(cx, top - 3, 1, 3, C.steelDark) // arête
+  // Cornes recourbées vers le haut.
+  for (const side of [-1, 1]) {
+    const x = cx + side * 7
+    f.set(x, top - 1, C.horn)
+    f.set(x + side, top - 2, C.horn)
+    f.set(x + side, top - 3, C.horn)
+    f.set(x + side, top - 4, C.horn)
+    f.set(x, top - 5, C.horn)
+  }
+})
+cosmetic('propeller', (f, spec, col) => {
+  const { cx, top } = head(spec)
+  // Calotte en quartiers de couleur.
+  f.rect(cx - 5, top - 2, 11, 2, C.red)
+  f.rect(cx - 3, top - 3, 7, 1, C.blue)
+  f.rect(cx - 2, top - 2, 2, 2, C.gold)
+  f.rect(cx + 1, top - 2, 2, 2, C.blue)
+  f.rect(cx, top - 5, 1, 2, C.rotor)
+  // L'hélice tourne : grande (de face) une frame sur deux, petite (de profil) l'autre.
+  if (col % 2 === 0) f.rect(cx - 4, top - 6, 9, 1, C.steel)
+  else {
+    f.rect(cx - 1, top - 6, 3, 1, C.steelDark)
+    f.set(cx - 2, top - 7, C.steel)
+    f.set(cx + 2, top - 5, C.steel)
+  }
+  f.set(cx, top - 6, C.gold)
+})
+cosmetic('wizard-hat', (f, spec, col) => {
+  const { cx, top } = head(spec)
+  f.rect(cx - 8, top, 17, 1, C.wizardDark) // bord
+  // Cône penché vers l'arrière (à gauche : le pet regarde à droite).
+  for (let r = 0; r < 9; r++) {
+    const w = Math.max(1, 9 - r)
+    const x = cx - Math.floor(w / 2) - Math.floor(r / 3)
+    f.rect(x, top - 1 - r, w, 1, r === 1 ? C.gold : C.wizard)
+  }
+  // Étoiles qui scintillent.
+  const twinkle = col % 2 === 0
+  f.set(cx - 2, top - 4, twinkle ? C.spark : C.gold)
+  f.set(cx + 1, top - 3, twinkle ? C.gold : C.white)
+  f.set(cx - 3, top - 7, twinkle ? C.white : C.spark)
+})
+cosmetic('crown', (f, spec) => {
+  const { cx, top } = head(spec)
+  f.rect(cx - 4, top - 2, 9, 3, C.gold)
+  for (const dx of [-4, 0, 4]) f.rect(cx + dx, top - 4, 1, 2, C.gold)
+  f.set(cx, top - 1, C.petal)
+  f.rect(cx - 4, top, 9, 1, C.goldDark)
+})
+cosmetic('halo', (f, spec, col) => {
+  const { cx, top } = head(spec)
+  // L'auréole flotte (monte et descend d'un pixel) et un reflet en fait le tour.
+  const y = top - 5 - (col % 2)
+  f.rect(cx - 3, y - 1, 7, 1, C.gold)
+  f.rect(cx - 3, y + 1, 7, 1, C.goldDark)
+  f.set(cx - 4, y, C.gold)
+  f.set(cx + 4, y, C.gold)
+  const shine = [cx - 2, cx, cx + 2, cx + 1][col % 4]!
+  f.set(shine, y - 1, C.white)
+}, false)
+
+// --- Visage
+cosmetic('nerd-glasses', (f, spec) => {
+  const { fx, ey } = head(spec)
+  frameRect(f, fx - 6, ey - 2, 5, 5, C.outline)
+  frameRect(f, fx + 1, ey - 2, 5, 5, C.outline)
+  f.rect(fx - 1, ey - 1, 2, 1, C.outline)
+  f.rect(fx - 9, ey - 1, 3, 1, C.outline)
+  f.set(fx - 5, ey - 1, C.white)
+  f.set(fx + 2, ey - 1, C.white)
+}, false)
+cosmetic('shades', (f, spec) => {
+  const { fx, ey } = head(spec)
+  f.rect(fx - 5, ey - 1, 4, 3, C.lens)
+  f.rect(fx + 1, ey - 1, 4, 3, C.lens)
+  f.rect(fx - 1, ey, 2, 1, C.lens)
+  f.rect(fx - 8, ey, 3, 1, C.lens)
+  f.set(fx - 4, ey - 1, C.white)
+  f.set(fx + 2, ey - 1, C.white)
+})
+cosmetic('mustache', (f, spec) => {
+  const { fx, ey } = head(spec)
+  const y = ey + 3
+  f.rect(fx - 3, y, 7, 1, C.brownDark)
+  f.rect(fx - 2, y + 1, 2, 1, C.brownDark)
+  f.rect(fx + 1, y + 1, 2, 1, C.brownDark)
+  f.set(fx - 4, y - 1, C.brownDark) // pointes en crocs
+  f.set(fx + 4, y - 1, C.brownDark)
+  f.set(fx - 1, y, C.brown)
+  f.set(fx + 2, y, C.brown)
+}, false)
+cosmetic('heart-shades', (f, spec) => {
+  const { fx, ey } = head(spec)
+  const heartAt = (x: number): void => {
+    f.set(x, ey - 1, C.heart)
+    f.set(x + 2, ey - 1, C.heart)
+    f.rect(x - 1, ey, 5, 1, C.heart)
+    f.rect(x, ey + 1, 3, 1, C.heart)
+    f.set(x + 1, ey + 2, C.heart)
+    f.set(x, ey, C.white)
+  }
+  heartAt(fx - 4)
+  heartAt(fx + 3)
+  f.rect(fx - 1, ey, 2, 1, C.redDark)
+  f.rect(fx - 8, ey, 3, 1, C.redDark)
+})
+cosmetic('monocle', (f, spec) => {
+  const { fx, ey } = head(spec)
+  frameRect(f, fx + 1, ey - 2, 5, 6, C.gold)
+  f.set(fx + 2, ey - 1, C.white)
+  // Chaînette qui pend jusqu'au cou.
+  for (let i = 0; i < 4; i++) f.set(fx + 5 - (i >> 1), ey + 4 + i, i % 2 ? C.goldDark : C.gold)
+}, false)
+cosmetic('visor', (f, spec, col, anim) => {
+  const { fx, ey } = head(spec)
+  f.rect(fx - 8, ey - 1, 15, 4, C.cyanDark)
+  // Ligne de balayage qui descend dans la visière.
+  const n = ANIMS.find((a) => a.name === anim)!.frames.length
+  const scan = ey - 1 + Math.floor((col / n) * 4)
+  f.rect(fx - 6, scan, 12, 1, C.cyan)
+  f.set(fx + 5, ey - 1, C.white)
+})
+
+// --- Cou
+cosmetic('scarf', (f, spec) => {
+  const { neckY } = head(spec)
+  // Bande qui suit la largeur du corps à hauteur du cou.
+  for (let y = neckY; y < neckY + 2; y++) {
+    const span = bodySpan(spec, y)
+    if (span) f.rect(span[0], y, span[1] - span[0] + 1, 1, y === neckY ? C.red : C.redDark)
+  }
+  const tail = Math.round(spec.cx - spec.rx * 0.5)
+  f.rect(tail, neckY + 2, 2, 3, C.red)
+})
+cosmetic('bowtie', (f, spec) => {
+  const { fx, neckY } = head(spec)
+  const y = neckY + 1
+  f.rect(fx - 3, y - 1, 2, 3, C.red)
+  f.rect(fx + 2, y - 1, 2, 3, C.red)
+  f.rect(fx - 1, y, 3, 1, C.redDark)
+})
+cosmetic('lanyard', (f, spec) => {
+  const { fx, neckY } = head(spec)
+  for (let i = 0; i < 3; i++) {
+    f.set(fx - 4 + i, neckY + i, C.blue)
+    f.set(fx + 3 - i, neckY + i, C.blue)
+  }
+  f.rect(fx - 2, neckY + 3, 4, 5, C.white)
+  f.rect(fx - 2, neckY + 3, 4, 1, C.blue)
+  f.set(fx - 1, neckY + 5, C.outline)
+  f.set(fx, neckY + 5, C.outline)
+  f.rect(fx - 1, neckY + 6, 3, 1, C.featherShade)
+}, false)
+cosmetic('medal', (f, spec) => {
+  const { fx, neckY } = head(spec)
+  for (let i = 0; i < 3; i++) {
+    f.set(fx - 3 + i, neckY + i, C.red)
+    f.set(fx + 2 - i, neckY + i, C.blue)
+  }
+  f.rect(fx - 2, neckY + 3, 4, 4, C.gold)
+  f.rect(fx - 1, neckY + 4, 2, 2, C.goldDark)
+  f.set(fx - 2, neckY + 3, C.white)
+})
+cosmetic('gold-chain', (f, spec) => {
+  const { fx, neckY } = head(spec)
+  const span = bodySpan(spec, neckY + 1)
+  if (span) for (let x = span[0] + 1; x <= span[1] - 1; x++) f.set(x, neckY + 1 + (Math.abs(x - fx) < 4 ? 1 : 0), x % 2 ? C.gold : C.goldDark)
+  f.rect(fx - 1, neckY + 3, 3, 3, C.gold)
+  f.set(fx, neckY + 4, C.white)
+}, false)
+
+// --- Dos : DERRIÈRE le corps (seul ce qui dépasse se voit). Le dos est à gauche (le pet regarde à droite).
+cosmetic('backpack', (f, spec) => {
+  const left = Math.round(spec.cx - spec.rx)
+  const y = Math.round(spec.cy - spec.ry * 0.3)
+  f.rect(left - 5, y - 1, 9, 10, C.capBlue)
+  f.rect(left - 5, y - 1, 9, 3, C.capDark) // rabat
+  f.rect(left - 4, y + 4, 3, 3, C.party1) // poche
+  f.set(left - 3, y + 2, C.gold) // boucle
+  f.set(left - 4, y, C.white)
+})
+cosmetic('cape', (f, spec, col, anim) => {
+  const moving = anim === 'walk' || anim === 'panic' || anim === 'fall' || anim === 'drag'
+  const flutter = moving ? (col % 2) + 2 : col % 2
+  const top = Math.round(spec.cy - spec.ry * 0.5)
+  for (let y = top; y <= Math.min(30, Math.round(spec.cy + spec.ry)); y++) {
+    const span = bodySpan(spec, Math.min(y, Math.round(spec.cy))) ?? [Math.round(spec.cx - spec.rx), 0]
+    const spread = 1 + Math.round((y - top) / 2) + flutter
+    // La cape part du dos et s'évase vers le bas ; les plis alternent deux rouges.
+    for (let x = span[0] - spread; x <= spec.cx; x++) f.set(x, y, (x + y) % 4 === 0 ? C.redDark : C.red)
+  }
+})
+cosmetic('wings', (f, spec, col, anim) => {
+  const flap = anim === 'idle' || anim === 'sit' || anim === 'sleep' || anim === 'type' ? col % 2 : col % 2 ? 2 : -1
+  const y0 = Math.round(spec.cy - spec.ry * 0.6) - flap
+  const l = Math.round(spec.cx - spec.rx)
+  const r = Math.round(spec.cx + spec.rx) - 1
+  // Deux ailes en éventail (3 rangées de plumes), une de chaque côté.
+  for (const [edge, dir] of [[l, -1], [r, 1]] as const) {
+    for (let i = 0; i < 7; i++) {
+      const len = 6 - Math.abs(i - 2)
+      for (let k = 0; k < len; k++) f.set(edge + dir * (k + 1), y0 + i, k === len - 1 || i === 6 ? C.featherShade : C.feather)
+    }
+  }
+})
+cosmetic('jetpack', (f, spec, col, anim) => {
+  const left = Math.round(spec.cx - spec.rx)
+  const y = Math.round(spec.cy - spec.ry * 0.5)
+  f.rect(left - 4, y, 3, 9, C.steel)
+  f.rect(left - 1, y + 1, 3, 7, C.steelDark)
+  f.set(left - 3, y + 1, C.white)
+  f.rect(left - 4, y + 9, 3, 1, C.rotor)
+  // Flamme qui vacille (plus grande en vol).
+  const big = anim === 'fall' || anim === 'drag' || anim === 'happy' || anim === 'panic'
+  const len = (big ? 4 : 2) + (col % 2)
+  for (let i = 0; i < len; i++) f.rect(left - 4 + (i > 1 ? 1 : 0), y + 10 + i, i > 1 ? 1 : 3, 1, i === 0 ? C.flameHot : C.flame)
+})
+
+for (const [id, { paint, outline }] of Object.entries(COSMETICS)) {
+  writeSheet(resolve(petDir, `cosmetics/${id}.png`), (spec, col, anim) => {
     const f = new Frame()
-    paint(f, spec)
-    f.outline()
+    paint(f, spec, col, anim)
+    if (outline) f.outline()
     return f
   })
 }
+
+// ---------------------------------------------------------------- skins (couleurs du corps)
+// Une skin = le corps complet recoloré, pour CHAQUE stade (la pousse, la fleur et l'étoile restent).
+const galaxyStars = (f: Frame, spec: Spec, col: number): void => {
+  const pts: Array<[number, number]> = [[-5, -3], [3, -5], [-2, 3], [6, 1], [-7, 2], [1, 5]]
+  pts.forEach(([dx, dy], i) => {
+    const x = Math.round(spec.cx + (dx * spec.rx) / 10)
+    const y = Math.round(spec.cy + (dy * spec.ry) / 10)
+    // Les étoiles s'allument à tour de rôle.
+    f.onBody(x, y, (i + col) % 3 === 0 ? C.white : C.spark)
+  })
+}
+const SKINS: Array<{ id: string; palette: Partial<Record<keyof typeof BASE, RGBA>>; extra?: (f: Frame, spec: Spec, col: number) => void }> = [
+  { id: 'mint', palette: { body: [130, 222, 180, 255], shade: [82, 180, 140, 255], light: [196, 246, 220, 255], belly: [222, 252, 236, 255], foot: [60, 150, 116, 255] } },
+  { id: 'ocean', palette: { body: [110, 170, 255, 255], shade: [70, 124, 222, 255], light: [176, 212, 255, 255], belly: [214, 232, 255, 255], foot: [52, 96, 190, 255] } },
+  { id: 'berry', palette: { body: [196, 120, 232, 255], shade: [150, 80, 196, 255], light: [228, 186, 250, 255], belly: [242, 220, 252, 255], foot: [120, 60, 168, 255] } },
+  {
+    id: 'midnight',
+    palette: { body: [72, 78, 128, 255], shade: [50, 52, 96, 255], light: [118, 126, 180, 255], belly: [142, 150, 200, 255], foot: [36, 38, 74, 255], eye: [255, 236, 140, 255], cheek: [255, 120, 170, 255], mouth: [255, 200, 220, 255] }
+  },
+  {
+    id: 'galaxy',
+    palette: { body: [92, 52, 168, 255], shade: [62, 32, 124, 255], light: [148, 100, 220, 255], belly: [124, 84, 204, 255], foot: [48, 24, 96, 255], cheek: [255, 120, 200, 255] },
+    extra: galaxyStars
+  }
+]
+const STAGE_EXTRAS: Record<number, ((f: Frame, spec: Spec) => void) | null> = { 1: null, 2: sprout, 3: flower, 4: star }
+for (const skin of SKINS) {
+  C = { ...BASE, ...skin.palette }
+  for (let stage = 1; stage <= 4; stage++) {
+    stageExtra = STAGE_EXTRAS[stage] ?? null
+    writeSheet(resolve(petDir, `skins/${skin.id}-${stage}.png`), (spec, col) => {
+      const f = draw(spec)
+      skin.extra?.(f, spec, col)
+      return f
+    })
+  }
+}
+C = BASE
+stageExtra = null
 
 const manifest = {
   frameWidth: FW,

@@ -42,6 +42,9 @@ export function weekDays(weekKey: string): string[] {
   })
 }
 
+/** Cosmétiques partagés avec les amis (le serveur borne aussi la liste). */
+export const MAX_SHARED_COSMETICS = 5
+
 export interface StatsPayload {
   week_key: string
   week_seconds: number
@@ -76,7 +79,7 @@ export function buildPayload(input: {
     streak: input.streak,
     level: input.level,
     stage: input.stage,
-    cosmetics: input.cosmetics.slice(0, 3)
+    cosmetics: input.cosmetics.slice(0, MAX_SHARED_COSMETICS)
   }
 }
 

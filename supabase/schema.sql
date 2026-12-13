@@ -71,7 +71,7 @@ begin
   new.streak := greatest(0, least(new.streak, 100000));
   new.level := greatest(1, least(new.level, 10000));
   new.stage := greatest(1, least(new.stage, 4));
-  new.cosmetics := new.cosmetics[1:3];
+  new.cosmetics := new.cosmetics[1:5];
 
   if tg_op = 'UPDATE' then
     new.user_id := old.user_id;

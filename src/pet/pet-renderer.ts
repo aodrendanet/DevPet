@@ -7,15 +7,16 @@
 //  - "dirty rect" : on n'efface que l'ancien rectangle du pet ;
 //  - positions arrondies au pixel physique et échelle entière → pixel art net, sans flou.
 //
-// Calques : `layers[0]` est le corps (celui du stade d'évolution courant). Les cosmétiques sont
-// d'autres spritesheets sur la MÊME grille, dessinées par-dessus dans l'ordre du tableau
-// (`setLayers` les change à chaud). Le hit-test ne regarde que le corps.
+// Calques : spritesheets sur la MÊME grille, dessinées dans l'ordre du tableau (du fond vers
+// l'avant : dos, corps, cou, visage, tête). `bodyIndex` désigne le corps : le hit-test ne
+// regarde que lui (`setLayers` change tout à chaud).
 import type { AnimationName } from './behavior'
 import { type DrawnRect, hitTestPet } from './hit-test'
 import type { SpriteSheet } from './spritesheet'
 
 export class PetRenderer {
   private readonly ctx: CanvasRenderingContext2D
+  private bodyIndex = 0
   private dpr = 1
   /** Pixels PHYSIQUES par pixel de sprite (entier). */
   private deviceScale = 1
@@ -47,16 +48,17 @@ export class PetRenderer {
    * Remplace les calques (évolution, cosmétiques). Le corps garde la même grille, donc la taille
    * du pet ne change pas ; on force juste un redessin.
    */
-  setLayers(layers: readonly SpriteSheet[]): void {
-    if (layers.length === 0) return
+  setLayers(layers: readonly SpriteSheet[], bodyIndex = 0): void {
+    if (!layers[bodyIndex]) return
     this.layers = layers
-    this.drawn.frameWidth = layers[0]!.frameWidth
-    this.drawn.frameHeight = layers[0]!.frameHeight
+    this.bodyIndex = bodyIndex
+    this.drawn.frameWidth = layers[bodyIndex].frameWidth
+    this.drawn.frameHeight = layers[bodyIndex].frameHeight
     this.invalidate()
   }
 
   private get body(): SpriteSheet {
-    return this.layers[0]
+    return this.layers[this.bodyIndex]!
   }
 
   /**
@@ -68,6 +70,11 @@ export class PetRenderer {
     // Échelle ENTIÈRE en pixels physiques : à 125 % de zoom Windows, scale 3 → 4 px physiques
     // par pixel de sprite (plutôt que 3,75 qui donnerait des pixels de tailles inégales).
     this.deviceScale = Math.max(1, Math.round(this.artScale * dpr))
+  }
+
+  /** Pixels physiques par pixel de sprite (sert au calque des effets). */
+  get spritePixel(): number {
+    return this.deviceScale
   }
 
   get pixelRatio(): number {

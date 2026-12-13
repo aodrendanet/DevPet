@@ -136,11 +136,11 @@ describe('schema.sql', () => {
     const week = await thisMonday()
     await expect(as(ALICE, () => push(ALICE, { week_key: '2999-01-04' }))).rejects.toThrow()
     await expect(as(ALICE, () => push(ALICE, { week_key: week, cosmetics: ['<script>'] }))).rejects.toThrow()
-    await as(ALICE, () => push(ALICE, { week_key: week, stage: 9, level: -3, cosmetics: ['a', 'b', 'c', 'd'] }))
+    await as(ALICE, () => push(ALICE, { week_key: week, stage: 9, level: -3, cosmetics: ['a', 'b', 'c', 'd', 'e', 'f'] }))
     const r = await row(ALICE)
     expect(r.stage).toBe(4)
     expect(r.level).toBe(1)
-    expect(r.cosmetics).toEqual(['a', 'b', 'c'])
+    expect(r.cosmetics).toEqual(['a', 'b', 'c', 'd', 'e'])
     // Impossible de "donner" sa ligne à quelqu'un d'autre : le trigger garde l'auteur d'origine.
     await as(ALICE, () => db.query(`update public.stats set user_id = $1`, [BOB]))
     expect((await db.query(`select user_id from public.stats`)).rows).toEqual([{ user_id: ALICE }])

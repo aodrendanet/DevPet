@@ -139,9 +139,9 @@ describe('boutique', () => {
     buy(w, 'shades', 1)
     expect(equip(w, 'head', 'party-hat')).toBe(false) // pas possédé
     expect(equip(w, 'face', 'cap')).toBe(false) // mauvais emplacement
-    expect(equippedLayers(w)).toEqual(['scarf', 'shades', 'cap'])
+    expect(equippedLayers(w)).toEqual(['cap', 'shades', 'scarf'])
     expect(equip(w, 'head', null)).toBe(true)
-    expect(equippedLayers(w)).toEqual(['scarf', 'shades'])
+    expect(equippedLayers(w)).toEqual(['shades', 'scarf'])
   })
 })
 

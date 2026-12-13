@@ -9,7 +9,7 @@ import type { DayStats } from '@shared/activity'
 import type { GameView } from '@shared/game'
 import { ACHIEVEMENTS, newlyUnlocked, totalsOf } from './achievements'
 import { STAGES, type Stage, levelFor, stageFor } from './progression'
-import { CATALOG, type Slot, type Wallet, buy, equip, equippedLayers } from './shop'
+import { CATALOG, SLOTS, type Slot, type Wallet, buy, equip, equippedLayers } from './shop'
 import { type StreakState, claimDailyBonus, currentStreak, newStreak, settle } from './streak'
 
 export interface GameState {
@@ -60,9 +60,10 @@ export function normalizeGame(raw: unknown, todayKey: string): GameState {
   const known = new Set(CATALOG.map((i) => i.id))
   if (Array.isArray(raw.owned)) g.owned = [...new Set(raw.owned.filter((id): id is string => typeof id === 'string' && known.has(id)))]
   if (isRecord(raw.equipped)) {
-    for (const slot of ['head', 'face', 'neck'] as const) {
+    for (const slot of SLOTS) {
       const id = raw.equipped[slot]
-      if (typeof id === 'string' && g.owned.includes(id)) g.equipped[slot] = id
+      const item = CATALOG.find((i) => i.id === id)
+      if (typeof id === 'string' && g.owned.includes(id) && item?.kind === 'cosmetic' && item.slot === slot) g.equipped[slot] = id
     }
   }
   if (isRecord(raw.achievements)) {
@@ -125,13 +126,22 @@ export class Game {
       events.push({ type: 'evolved', stage })
     }
 
-    const totals = totalsOf(this.days, Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey)))
+    const totals = totalsOf(
+      this.days,
+      Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey)),
+      this.progressTotals()
+    )
     for (const a of newlyUnlocked(this.state.achievements, totals)) {
       this.state.achievements[a.id] = now
       this.addCoins(a.reward)
       events.push({ type: 'achievement', name: a.name, description: a.description, reward: a.reward })
     }
     return events
+  }
+
+  /** Ce que mesurent les succès "partie" (collection, niveau). */
+  private progressTotals(): { owned: number; level: number } {
+    return { owned: this.state.owned.length, level: levelFor(this.state.xp).level }
   }
 
   private wallet(): Wallet {
@@ -162,7 +172,7 @@ export class Game {
     // Le stade atteint ne redescend jamais : la prochaine évolution est celle qui le suit.
     const next = STAGES[this.state.stage] ?? null
     const best = Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey))
-    const totals = totalsOf(this.days, best)
+    const totals = totalsOf(this.days, best, this.progressTotals())
     return {
       coins: Math.floor(this.state.coins),
       earned: Math.floor(this.state.earned),
@@ -170,6 +180,7 @@ export class Game {
       level: levelFor(this.state.xp),
       stage: { stage: this.state.stage, name: STAGES[this.state.stage - 1]!.name },
       nextStage: next ? { stage: next.stage, name: next.name, hours: next.hours } : null,
+      stages: STAGES.map((s) => ({ stage: s.stage, name: s.name, hours: s.hours })),
       totalSeconds: total,
       streak: {
         current: currentStreak(this.state.streak, this.days, todayKey),
@@ -182,6 +193,8 @@ export class Game {
         name: item.name,
         price: item.price,
         kind: item.kind,
+        rarity: item.rarity,
+        animated: item.kind === 'cosmetic' && item.animated === true,
         slot: item.kind === 'cosmetic' ? item.slot : null,
         description: item.kind === 'consumable' ? item.description : null,
         minStage: item.kind === 'cosmetic' ? (item.minStage ?? null) : null,

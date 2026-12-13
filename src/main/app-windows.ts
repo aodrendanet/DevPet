@@ -7,7 +7,7 @@ import { type PageName, loadPage, lockNavigation, preloadPath, secureWebPreferen
 type AppPage = Extract<PageName, 'stats' | 'settings'>
 
 const SIZES: Record<AppPage, { width: number; height: number; title: string }> = {
-  stats: { width: 720, height: 640, title: 'Devpet — Stats' },
+  stats: { width: 900, height: 760, title: 'Devpet — Stats' },
   settings: { width: 640, height: 680, title: 'Devpet — Settings' }
 }
 
@@ -31,7 +31,7 @@ export function openAppWindow(page: AppPage, tab?: string): void {
     title,
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: '#1d1b26',
+    backgroundColor: '#14121e',
     webPreferences: { ...secureWebPreferences, preload: preloadPath('app') }
   })
   lockNavigation(win)

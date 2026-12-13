@@ -165,9 +165,9 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
         {board && (
           <ol className="leaderboard">
             {board.entries.map((e) => (
-              <li key={e.username} className={e.isMe ? 'me' : ''}>
+              <li key={e.username} className={`${e.isMe ? 'me' : ''} ${e.rank !== null && e.rank <= 3 ? `top top-${e.rank}` : ''}`}>
                 <span className="rank">{e.rank === null ? '–' : (MEDALS[e.rank - 1] ?? `#${e.rank}`)}</span>
-                <PetPreview stage={e.stage} cosmetics={e.cosmetics} scale={1.5} />
+                <PetPreview stage={e.stage} cosmetics={e.cosmetics} scale={2} />
                 <span className="who">
                   <span className="name">
                     {e.username}

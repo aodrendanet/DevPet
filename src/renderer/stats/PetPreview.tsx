@@ -1,42 +1,53 @@
-// Aperçu du pet (corps du stade + cosmétiques) dans les fenêtres app : 1re frame de "idle",
-// en CSS pur (calques superposés, pixel art net). Les PNG sont servis comme fichiers (pas en data-URL).
+// Aperçu du pet (skin, évolution, cosmétiques) dans les fenêtres app, en CSS pur : calques
+// superposés, pixel art net. Animé par défaut (l'animation "idle" défile avec `steps()`, sans
+// JavaScript ni timer) ; les PNG sont servis comme fichiers (pas en data-URL).
 import manifest from '@assets/pets/default/spritesheet.json'
-import bodyUrl from '@assets/pets/default/spritesheet.png'
+import { assetKey, planLayers } from '@game/look'
 
-const EVOLUTIONS = import.meta.glob('@assets/pets/default/evolutions/stage*.png', {
-  import: 'default',
-  eager: true
-}) as Record<string, string>
-const COSMETICS = import.meta.glob('@assets/pets/default/cosmetics/*.png', { import: 'default', eager: true }) as Record<
-  string,
-  string
->
-const urlOf = (files: Record<string, string>, name: string): string | undefined =>
-  Object.entries(files).find(([path]) => path.endsWith(`/${name}.png`))?.[1]
+const ASSETS = new Map(
+  Object.entries(
+    import.meta.glob('@assets/pets/default/**/*.png', { import: 'default', eager: true }) as Record<string, string>
+  ).map(([path, url]) => [assetKey(path), url])
+)
 
-function stageUrl(stage: number): string {
-  for (let s = stage; s >= 2; s--) {
-    const url = urlOf(EVOLUTIONS, `stage${s}`)
-    if (url) return url
-  }
-  return bodyUrl
-}
+type AnimName = keyof typeof manifest.animations
 
-export function PetPreview(props: { stage: number; cosmetics: string[]; scale?: number }): React.JSX.Element {
+export function PetPreview(props: {
+  stage: number
+  cosmetics: readonly string[]
+  scale?: number
+  /** Animation jouée (idle par défaut) ; `still` fige la 1re frame. */
+  anim?: AnimName
+  still?: boolean
+  className?: string
+}): React.JSX.Element {
   const scale = props.scale ?? 4
   const fw = manifest.frameWidth
   const fh = manifest.frameHeight
-  const row = manifest.animations.idle.row
-  const layers = [stageUrl(props.stage), ...props.cosmetics.map((id) => urlOf(COSMETICS, id)).filter((u): u is string => !!u)]
-  // Cadre de fw×fh pixels agrandi par transform (pas besoin de connaître la taille de la feuille),
-  // la feuille décalée pour montrer la 1re frame de la ligne "idle".
+  const a = manifest.animations[props.anim ?? 'idle']
+  const urls = planLayers(props.stage, props.cosmetics, (k) => ASSETS.has(k)).keys.map((k) => ASSETS.get(k)!)
+  const animated = !props.still && a.frames > 1
+  // Chaque calque est un fond CSS : la feuille entière, décalée sur la ligne de l'animation ;
+  // `background-position-x` défile par sauts d'une frame (steps) pour l'animer.
+  const style = {
+    width: fw * scale,
+    height: fh * scale,
+    '--frames': a.frames,
+    '--frame-w': `${fw * scale}px`,
+    '--dur': `${a.frames / a.fps}s`
+  } as React.CSSProperties
   return (
-    <div className="pet-preview" style={{ width: fw * scale, height: fh * scale }} aria-hidden>
-      <div style={{ width: fw, height: fh, transform: `scale(${scale})` }}>
-        {layers.map((url, i) => (
-          <img key={`${url}-${i}`} src={url} alt="" style={{ top: -row * fh }} draggable={false} />
-        ))}
-      </div>
+    <div className={`pet-preview ${animated ? 'animated' : ''} ${props.className ?? ''}`} style={style} aria-hidden>
+      {urls.map((url, i) => (
+        <div
+          key={`${url}-${i}`}
+          style={{
+            backgroundImage: `url("${url}")`,
+            backgroundSize: `auto ${Object.keys(manifest.animations).length * fh * scale}px`,
+            backgroundPositionY: `${-a.row * fh * scale}px`
+          }}
+        />
+      ))}
     </div>
   )
 }

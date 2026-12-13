@@ -15,9 +15,16 @@ export interface Totals {
   /** Langages avec au moins 30 min de code au total. */
   languages30m: number
   bestStreak: number
+  /** Cosmétiques possédés. */
+  owned: number
+  level: number
 }
 
-export function totalsOf(days: Readonly<Record<string, DayStats>>, bestStreak: number): Totals {
+export function totalsOf(
+  days: Readonly<Record<string, DayStats>>,
+  bestStreak: number,
+  game: { owned: number; level: number } = { owned: 0, level: 1 }
+): Totals {
   const t: Totals = {
     activeSeconds: 0,
     commits: 0,
@@ -27,7 +34,9 @@ export function totalsOf(days: Readonly<Record<string, DayStats>>, bestStreak: n
     bestNightSeconds: 0,
     bestEarlySeconds: 0,
     languages30m: 0,
-    bestStreak
+    bestStreak,
+    owned: game.owned,
+    level: game.level
   }
   const langs: Record<string, number> = {}
   for (const d of Object.values(days)) {
@@ -73,7 +82,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'streak-30', name: 'Unstoppable', description: 'Reach a 30-day streak', reward: 500, measure: (t) => t.bestStreak, goal: 30, unit: 'count' },
   { id: 'hours-10', name: 'Sprouting', description: 'Code 10 hours — your pet evolves', reward: 100, measure: (t) => t.activeSeconds, goal: 10 * H, unit: 'seconds' },
   { id: 'hours-50', name: 'In bloom', description: 'Code 50 hours — your pet evolves', reward: 300, measure: (t) => t.activeSeconds, goal: 50 * H, unit: 'seconds' },
-  { id: 'hours-100', name: 'Legendary', description: 'Code 100 hours — your pet evolves', reward: 600, measure: (t) => t.activeSeconds, goal: 100 * H, unit: 'seconds' }
+  { id: 'hours-100', name: 'Legendary', description: 'Code 100 hours — your pet evolves', reward: 600, measure: (t) => t.activeSeconds, goal: 100 * H, unit: 'seconds' },
+  { id: 'level-10', name: 'Double digits', description: 'Reach level 10', reward: 200, measure: (t) => t.level, goal: 10, unit: 'count' },
+  { id: 'level-25', name: 'Veteran', description: 'Reach level 25', reward: 500, measure: (t) => t.level, goal: 25, unit: 'count' },
+  { id: 'collector', name: 'Collector', description: 'Own 5 cosmetics', reward: 150, measure: (t) => t.owned, goal: 5, unit: 'count' },
+  { id: 'fashionista', name: 'Fashionista', description: 'Own 15 cosmetics', reward: 500, measure: (t) => t.owned, goal: 15, unit: 'count' }
 ]
 
 /** Succès qui viennent d'être atteints (pas encore dans `unlocked`). */

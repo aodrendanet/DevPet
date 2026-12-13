@@ -2,7 +2,7 @@
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
 import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard } from './friends'
 import type { DayStats, LiveStatus } from './activity'
-import type { GameView, PetAppearance } from './game'
+import type { GameView, PetAppearance, PetFx } from './game'
 import type { PetMood, PetReaction } from './mood'
 import type { IntegrationSettings, PetSettings, Rect, TrackingSettings } from './types'
 
@@ -22,7 +22,9 @@ export const IPC = {
   /** main → renderer : réaction ponctuelle (joie, panique). */
   react: 'overlay:react',
   /** main → renderer : stade d'évolution + cosmétiques portés. */
-  appearance: 'overlay:appearance'
+  appearance: 'overlay:appearance',
+  /** main → renderer : effet de récompense à jouer (pièces, niveau, évolution…). */
+  fx: 'overlay:fx'
 } as const
 
 export interface OverlayInitialState {
@@ -45,6 +47,7 @@ export interface DevpetOverlayApi {
   onMood(callback: (mood: PetMood) => void): () => void
   onReact(callback: (reaction: PetReaction) => void): () => void
   onAppearance(callback: (appearance: PetAppearance) => void): () => void
+  onFx(callback: (fx: PetFx) => void): () => void
 }
 
 // ─── Fenêtres "app" (réglages, stats) ────────────────────────────────────────────────────────
@@ -76,6 +79,8 @@ export const APP_IPC = {
   getHistory: 'app:get-history',
   /** invoke : réglages divers (notifications). */
   setNotifications: 'app:set-notifications',
+  /** invoke : lancer Devpet au démarrage de Windows. */
+  setAutoStart: 'app:set-auto-start',
   /** invoke : état du compte "Friends". */
   getFriends: 'app:get-friends',
   /** main → renderer : l'état du compte a changé (connexion, synchro, erreur). */
@@ -95,7 +100,7 @@ export const APP_IPC = {
   removeFriend: 'app:remove-friend'
 } as const
 
-export type Slot = 'head' | 'face' | 'neck'
+export type Slot = 'skin' | 'back' | 'head' | 'face' | 'neck'
 
 export interface AppSettings {
   tracking: TrackingSettings
@@ -105,6 +110,8 @@ export interface AppSettings {
   integrationsError: string | null
   /** Notifications Windows (succès, évolutions, niveaux). */
   notifications: boolean
+  /** Lancement avec Windows ; null : indisponible (app non installée, mode dev). */
+  autoStart: boolean | null
 }
 
 /** API exposée dans `window.devpetApp` par le preload des fenêtres réglages/stats. */
@@ -123,6 +130,7 @@ export interface DevpetAppApi {
   /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
   getHistory(days: number): Promise<Record<string, DayStats>>
   setNotifications(enabled: boolean): Promise<AppSettings>
+  setAutoStart(enabled: boolean): Promise<AppSettings>
   getFriends(): Promise<FriendsStatus>
   onFriends(callback: (status: FriendsStatus) => void): () => void
   friendsSignUp(email: string, password: string, username: string): Promise<FriendsResult>

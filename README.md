@@ -127,15 +127,26 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
 - **Série de jours** : un jour compte à partir de 15 min de code (la journée commence à 4 h).
   Bonus quotidien de 10 pièces × jours de série (plafond 70). Un **gel de série** (boutique,
   2 au plus) sauve automatiquement un jour manqué.
-- **Boutique** : gel de série et cosmétiques (casquette, nœud papillon, lunettes, chapeau de
-  fête, écharpe ; casque audio à partir de Sprout, couronne à partir de Bloom). Un emplacement
-  par zone (tête, visage, cou) ; un achat s'équipe tout seul.
-- **Succès** (14) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
+- **Boutique** : gel de série et **29 cosmétiques** en 4 raretés (commun, rare, épique,
+  légendaire), sur 5 emplacements : **skin** (couleur du corps : menthe, océan, baie, minuit,
+  galaxie), **tête** (casquette, bonnet, oreilles de chat, casque viking, hélice, chapeau de
+  sorcier, couronne, auréole…), **visage** (lunettes, moustache, monocle, visière cyber…),
+  **cou** (nœud papillon, badge, écharpe, médaille, chaîne en or) et **dos** (sac, cape, ailes,
+  jetpack). Certains sont animés (hélice qui tourne, ailes qui battent, flamme du jetpack,
+  étoiles de la skin galaxie) ; les plus rares demandent une évolution. Un achat s'équipe tout
+  seul. La **cabine d'essayage** de l'onglet Shop montre un objet sur ton pet avant l'achat
+  (immobile, en marche, content ou en train de coder).
+- **Succès** (18) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
   polyglotte, 1000 sauvegardes, 10 000 lignes, 100 commits, séries de 7 et 30 jours,
-  10, 50 et 100 h. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+  10, 50 et 100 h, niveaux 10 et 25, 5 et 15 cosmétiques. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+- **Effets de récompense** au-dessus du pet (pixel art, dans sa fenêtre) : pièces qui jaillissent
+  avec « +N » en codant, « LEVEL UP! » et confettis, onde d'évolution, succès, achat, série. Ils ne
+  tournent que pendant l'effet (1 à 2 s) : au repos, aucun travail.
 
-Fenêtre **Stats** (tray) : onglets Today, Week (récap comparé à la semaine précédente, par app
-et par langage), Pet, Shop, Achievements.
+Fenêtre **Stats** (tray) : onglets Today (anneau de l'objectif du jour), Week (récap comparé à
+la semaine précédente, par app et par langage), Pet (évolutions, série, tenue), Shop,
+Achievements, Friends. Pièces qui défilent, barres animées, confettis et toasts quand on monte
+de niveau, débloque un succès ou achète un objet.
 
 ## Overlay OBS (stream)
 
@@ -207,8 +218,10 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 
 - `evolutions/stage2.png`, `stage3.png`, `stage4.png` remplacent le corps au stade atteint
   (s'il manque, le corps du stade précédent est gardé) ;
-- `cosmetics/<id>.png` (`cap`, `bowtie`, `shades`, `party-hat`, `scarf`, `headphones`, `crown`) :
-  transparent partout sauf l'accessoire, aligné sur chaque frame. Ordre de dessin : cou, visage, tête.
+- `skins/<id>-<stade>.png` (`mint-1` … `galaxy-4`) : le corps recoloré, un par stade ;
+- `cosmetics/<id>.png` (voir `src/game/shop.ts` pour la liste) : transparent partout sauf
+  l'accessoire, aligné sur chaque frame. Ordre de dessin : dos (derrière le corps), corps, cou,
+  visage, tête (voir `src/game/look.ts`).
 
 ## Réglages
 
@@ -224,9 +237,13 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 | `tracking.folders` | `[]` | dossiers de projet suivis |
 | `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
 | `notifications` | `true` | notifications Windows (succès, évolutions, niveaux, série) |
+| `autoStartConfigured` | `false` | interne : le démarrage avec Windows a été activé au 1er lancement de l'app installée (ensuite seul le choix dans Settings compte) |
 | `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |
 | `integrations.port` | `47823` | son port (1024–65535) |
 | `integrations.token` | aléatoire | secret exigé par chaque requête |
+
+**Start Devpet with Windows** (Settings → General) : activé par défaut au premier lancement de
+l'app installée, décochable à tout moment.
 
 Tout se règle aussi depuis **Settings…** dans le tray. Une valeur invalide dans le fichier est
 remplacée par sa valeur par défaut, sans casser le reste.

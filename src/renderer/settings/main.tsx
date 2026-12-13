@@ -117,7 +117,20 @@ function SettingsApp(): React.JSX.Element {
       </section>
 
       <section className="panel">
-        <h2>Notifications</h2>
+        <h2>General</h2>
+        <div className="row">
+          <input
+            type="checkbox"
+            id="autostart"
+            disabled={settings.autoStart === null}
+            checked={settings.autoStart === true}
+            onChange={(e) => void window.devpetApp.setAutoStart(e.target.checked).then(setSettings)}
+          />
+          <label htmlFor="autostart">
+            Start Devpet with Windows
+            {settings.autoStart === null && <span className="muted small"> — only in the installed app</span>}
+          </label>
+        </div>
         <div className="row">
           <input
             type="checkbox"

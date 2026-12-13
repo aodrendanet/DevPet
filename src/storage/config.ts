@@ -19,6 +19,11 @@ export interface AppConfig {
   integrations: IntegrationSettings
   /** Notifications Windows : succès, évolutions, niveaux. */
   notifications: boolean
+  /**
+   * Démarrage avec Windows déjà réglé une première fois ? (Activé par défaut au 1er lancement de
+   * l'app installée ; ensuite, seul le choix de l'utilisateur compte.)
+   */
+  autoStartConfigured: boolean
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -33,7 +38,8 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   }),
   // Le jeton vide est remplacé par un secret aléatoire au démarrage (main/index.ts).
   integrations: Object.freeze({ localServer: false, port: 47823, token: '' }),
-  notifications: true
+  notifications: true,
+  autoStartConfigured: false
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -113,6 +119,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
     },
     tracking: normalizeTracking(src.tracking),
     integrations: normalizeIntegrations(src.integrations),
-    notifications: bool(src.notifications, DEFAULT_CONFIG.notifications)
+    notifications: bool(src.notifications, DEFAULT_CONFIG.notifications),
+    autoStartConfigured: bool(src.autoStartConfigured, DEFAULT_CONFIG.autoStartConfigured)
   }
 }

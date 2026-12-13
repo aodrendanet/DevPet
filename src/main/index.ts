@@ -107,6 +107,7 @@ async function bootstrap(): Promise<void> {
     save: (state) => gameStore.save(state),
     appearance: (a) => overlay?.send(IPC.appearance, a),
     react: (r) => mood.react(r),
+    fx: (fx) => overlay?.send(IPC.fx, fx),
     notify: (title, body) => {
       if (config.notifications && Notification.isSupported()) new Notification({ title, body, silent: true }).show()
     },
@@ -141,12 +142,24 @@ async function bootstrap(): Promise<void> {
     trackingPaused: config.trackingPaused,
     integrations: config.integrations,
     integrationsError: integ.error,
-    notifications: config.notifications
+    notifications: config.notifications,
+    autoStart: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null
   })
   ipcMain.handle(APP_IPC.setNotifications, (_e, enabled: unknown) => {
     updateConfig({ notifications: enabled === true })
     return appSettings()
   })
+  ipcMain.handle(APP_IPC.setAutoStart, (_e, enabled: unknown) => {
+    // En dev, on enregistrerait electron.exe au démarrage de Windows : uniquement l'app installée.
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled === true })
+    return appSettings()
+  })
+  // Premier lancement de l'app installée : un compagnon de code doit être là quand on code,
+  // donc démarrage avec Windows activé par défaut (désactivable dans Settings, et respecté ensuite).
+  if (app.isPackaged && !config.autoStartConfigured) {
+    app.setLoginItemSettings({ openAtLogin: true })
+    updateConfig({ autoStartConfigured: true })
+  }
   ipcMain.handle(APP_IPC.getSettings, appSettings)
   ipcMain.handle(APP_IPC.setIntegrations, async (_e, raw: unknown) => {
     // Le jeton ne se change pas depuis la page (seulement régénéré par le main).

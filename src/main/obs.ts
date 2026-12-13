@@ -1,39 +1,24 @@
 // Source de l'overlay OBS (Phase 5) : assemble l'état du tracker, de la partie et de l'humeur
 // pour les routes de integrations/obs-overlay.ts. Ne fait rien tant qu'OBS ne demande rien.
 import manifestJson from '@assets/pets/default/spritesheet.json'
-import spritesheetUrl from '@assets/pets/default/spritesheet.png?inline'
 import type { PetMood } from '@shared/mood'
 import type { LiveStatus } from '@shared/activity'
 import type { GameView, PetAppearance } from '@shared/game'
 import { validateManifest } from '@pet/manifest'
+import { assetKey, planLayers } from '@game/look'
 import { type ObsSource, type ObsSprites, obsAnimation } from '../integrations/obs-overlay'
 
 // Mêmes calques que l'overlay du bureau, embarqués en data URLs au build.
-const EVOLUTIONS = import.meta.glob('@assets/pets/default/evolutions/stage*.png', {
-  query: '?inline',
-  import: 'default',
-  eager: true
-}) as Record<string, string>
-const COSMETICS = import.meta.glob('@assets/pets/default/cosmetics/*.png', {
-  query: '?inline',
-  import: 'default',
-  eager: true
-}) as Record<string, string>
-const byName = (files: Record<string, string>): Map<string, string> =>
-  new Map(Object.entries(files).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.png'.length), url]))
-const evolutions = byName(EVOLUTIONS)
-const cosmetics = byName(COSMETICS)
+const ASSETS = new Map(
+  Object.entries(
+    import.meta.glob('@assets/pets/default/**/*.png', { query: '?inline', import: 'default', eager: true }) as Record<
+      string,
+      string
+    >
+  ).map(([path, url]) => [assetKey(path), url])
+)
 
 const manifest = validateManifest(manifestJson)
-
-/** Corps du stade (ou du plus haut stade dessiné en dessous), comme l'overlay du bureau. */
-function bodyFor(stage: number): string {
-  for (let s = stage; s >= 2; s--) {
-    const url = evolutions.get(`stage${s}`)
-    if (url) return url
-  }
-  return spritesheetUrl
-}
 
 export interface ObsDeps {
   status(): LiveStatus
@@ -70,7 +55,7 @@ export function obsSource(deps: ObsDeps): ObsSource {
       const a = deps.appearance()
       const key = keyOf(a)
       if (cached?.key !== key) {
-        const layers = [bodyFor(a.stage), ...a.cosmetics.map((id) => cosmetics.get(id)).filter((u): u is string => !!u)]
+        const layers = planLayers(a.stage, a.cosmetics, (k) => ASSETS.has(k)).keys.map((k) => ASSETS.get(k)!)
         cached = {
           key,
           sprites: {

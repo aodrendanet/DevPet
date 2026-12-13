@@ -1,10 +1,10 @@
 // Géométrie de la fenêtre qui suit le pet. Module PUR.
 //
 //   ┌──────────── fenêtre ────────────┐
-//   │          (marge du haut :        │  ← place pour chapeaux, bulles, émotes (phases 3-4)
-//   │           0,5 × hauteur)         │
+//   │          (marge du haut :        │  ← place pour chapeaux, ailes et effets de
+//   │           1 × hauteur)           │    récompense (pièces, "LEVEL UP!", confettis)
 //   │ marge ┌──────────────┐ marge     │
-//   │ 0,25× │     pet      │ 0,25×     │
+//   │ 0,5×  │     pet      │ 0,5×      │
 //   └───────┴──────────────┴───────────┘  ← le bas de la fenêtre = les pieds du pet
 //
 // Le pet est TOUJOURS dessiné au même endroit dans la fenêtre (offsetX, offsetY) : déplacer
@@ -12,8 +12,8 @@
 import type { Body } from './physics'
 import type { Rect } from '@shared/types'
 
-export const SIDE_MARGIN = 0.25
-export const TOP_MARGIN = 0.5
+export const SIDE_MARGIN = 0.5
+export const TOP_MARGIN = 1
 
 export interface PetWindowLayout {
   /** Taille de la fenêtre (DIP, entiers). */

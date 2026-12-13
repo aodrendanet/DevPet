@@ -17,7 +17,8 @@ describe('normalizeConfig', () => {
       pet: { scale: 4, walkSpeed: 60 },
       tracking: DEFAULT_CONFIG.tracking,
       integrations: DEFAULT_CONFIG.integrations,
-      notifications: true
+      notifications: true,
+      autoStartConfigured: false
     })
   })
 

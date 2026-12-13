@@ -1,7 +1,7 @@
 // Relie la partie (game/game.ts, pure) au reste de l'app : gains venant du tracker, sauvegarde
 // (game.json), notifications, apparence du pet, fenêtre de stats.
 import type { LiveStatus } from '@shared/activity'
-import type { GameView, PetAppearance } from '@shared/game'
+import type { GameView, PetAppearance, PetFx } from '@shared/game'
 import type { Slot } from '@shared/ipc'
 import type { PetReaction } from '@shared/mood'
 import { formatDuration } from '@shared/format'
@@ -13,6 +13,8 @@ export interface GameOutput {
   save(state: GameState): void
   appearance(a: PetAppearance): void
   react(r: PetReaction): void
+  /** Effet de récompense au-dessus du pet. */
+  fx(fx: PetFx): void
   notify(title: string, body: string): void
   /** Pousse la vue aux fenêtres ouvertes (no-op si aucune). */
   view(v: GameView): void
@@ -25,6 +27,9 @@ const UPDATE_EVERY_MS = 10_000
  * ce rythme, des appels chaque seconde repousseraient l'écriture indéfiniment.)
  */
 const SAVE_EVERY_MS = 30_000
+/** "+N" au-dessus du pet : dès N pièces gagnées en codant, et pas plus d'une fois par 30 s. */
+const COIN_FX_MIN = 10
+const COIN_FX_EVERY_MS = 30_000
 
 export class GameController {
   private readonly game: Game
@@ -32,6 +37,8 @@ export class GameController {
   private lastUpdate = 0
   private lastSave = 0
   private viewDirty = true
+  private pendingCoins = 0
+  private lastCoinFx = 0
 
   constructor(
     tracker: Tracker,
@@ -47,6 +54,13 @@ export class GameController {
       if (c.points <= 0) return
       this.handle(this.game.credit(c.points))
       this.viewDirty = true
+      this.pendingCoins += c.points
+      const now = Date.now()
+      if (this.pendingCoins >= COIN_FX_MIN && now - this.lastCoinFx >= COIN_FX_EVERY_MS) {
+        this.out.fx({ kind: 'coins', amount: Math.floor(this.pendingCoins) })
+        this.pendingCoins -= Math.floor(this.pendingCoins)
+        this.lastCoinFx = now
+      }
     })
     tracker.onStatus((s) => this.onStatus(s))
   }
@@ -61,7 +75,10 @@ export class GameController {
 
   buy(id: string): { ok: boolean; reason?: string } {
     const result = this.game.buy(id)
-    if (result.ok) this.changed(true)
+    if (result.ok) {
+      this.changed(true)
+      this.out.fx({ kind: 'purchase' })
+    }
     return result
   }
 
@@ -106,18 +123,22 @@ export class GameController {
       switch (e.type) {
         case 'level-up':
           this.out.react('happy')
+          this.out.fx({ kind: 'level-up', level: e.level })
           this.out.notify(`Level ${e.level}!`, 'Your pet is getting stronger. Keep coding!')
           break
         case 'evolved':
           appearance = true
           this.out.react('happy')
+          this.out.fx({ kind: 'evolve', stage: e.stage.stage })
           this.out.notify(`Your pet evolved: ${e.stage.name}!`, `${e.stage.hours} hours of real coding. Impressive.`)
           break
         case 'achievement':
           this.out.react('happy')
+          this.out.fx({ kind: 'achievement', reward: e.reward })
           this.out.notify(`Achievement: ${e.name}`, `${e.description} — +${e.reward} coins`)
           break
         case 'streak-bonus':
+          this.out.fx({ kind: 'streak', days: e.streak })
           this.out.notify(
             `${e.streak}-day streak`,
             `Today counts! +${e.coins} coins. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`

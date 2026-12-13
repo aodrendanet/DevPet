@@ -10,7 +10,7 @@ import manifestJson from '@assets/pets/default/spritesheet.json'
 // `?inline` : l'image est embarquée en data-URL. En prod la page est chargée en file://, où
 // Chromium refuse fetch() et "souille" le canvas (getImageData interdit → pas de hit-test).
 import spritesheetUrl from '@assets/pets/default/spritesheet.png?inline'
-import type { PetAppearance } from '@shared/game'
+import type { PetAppearance, PetFx } from '@shared/game'
 import type { Rect } from '@shared/types'
 import { Animator } from '@pet/animator'
 import {
@@ -26,25 +26,23 @@ import {
   update
 } from '@pet/behavior'
 import { AdaptiveLoop } from '@pet/loop'
+import { FxLayer } from '@pet/fx'
 import { PetRenderer } from '@pet/pet-renderer'
 import { DragTracker } from '@pet/physics'
 import { SpriteSheet, validateManifest } from '@pet/spritesheet'
 import { type PetWindowLayout, petWindowLayout, windowRectFor } from '@pet/window-layout'
+import { assetKey, planLayers } from '@game/look'
 
-// Calques d'évolution et cosmétiques (Phase 4), sur la même grille que la spritesheet.
+// Tous les calques du pet (évolutions, skins, cosmétiques), sur la même grille que la spritesheet.
 // Embarqués en data-URL (même raison que la spritesheet) ; décodés seulement quand on les porte.
-const EVOLUTIONS = import.meta.glob('@assets/pets/default/evolutions/stage*.png', {
-  query: '?inline',
-  import: 'default',
-  eager: true
-}) as Record<string, string>
-const COSMETICS = import.meta.glob('@assets/pets/default/cosmetics/*.png', {
-  query: '?inline',
-  import: 'default',
-  eager: true
-}) as Record<string, string>
-/** ".../cosmetics/cap.png" → "cap" */
-const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1, -'.png'.length)
+const ASSETS = new Map(
+  Object.entries(
+    import.meta.glob('@assets/pets/default/**/*.png', { query: '?inline', import: 'default', eager: true }) as Record<
+      string,
+      string
+    >
+  ).map(([path, url]) => [assetKey(path), url])
+)
 
 async function main(): Promise<void> {
   const api = window.devpet
@@ -54,6 +52,7 @@ async function main(): Promise<void> {
 
   const canvas = document.getElementById('stage') as HTMLCanvasElement
   const renderer = new PetRenderer(canvas, [sheet], initial.pet.scale)
+  const fx = new FxLayer(document.getElementById('fx') as HTMLCanvasElement)
 
   // Cache des calques déjà décodés (un PNG n'est décodé qu'une fois par session).
   const sheets = new Map<string, Promise<SpriteSheet | null>>()
@@ -70,26 +69,17 @@ async function main(): Promise<void> {
     }
     return p
   }
-  const evolutionUrl = (stage: number): string | undefined => {
-    // Stade sans image → on garde le plus haut stade dessiné en dessous.
-    for (let s = stage; s >= 2; s--) {
-      const hit = Object.entries(EVOLUTIONS).find(([path]) => baseName(path) === `stage${s}`)
-      if (hit) return hit[1]
-    }
-    return undefined
-  }
-  const cosmeticUrl = (id: string): string | undefined =>
-    Object.entries(COSMETICS).find(([path]) => baseName(path) === id)?.[1]
-
   let appearanceVersion = 0
   const applyAppearance = async (a: PetAppearance): Promise<void> => {
     const version = ++appearanceVersion
-    const body = (await loadLayer(evolutionUrl(a.stage))) ?? sheet
-    const extras = (await Promise.all(a.cosmetics.map((id) => loadLayer(cosmeticUrl(id))))).filter(
-      (l): l is SpriteSheet => l !== null
-    )
+    const plan = planLayers(a.stage, a.cosmetics, (key) => ASSETS.has(key))
+    const loaded = await Promise.all(plan.keys.map((key) => loadLayer(ASSETS.get(key))))
     if (version !== appearanceVersion) return // une apparence plus récente est arrivée entre-temps
-    renderer.setLayers([body, ...extras])
+    // Un calque illisible est sauté ; si c'est le corps, on retombe sur la spritesheet de base.
+    const body = loaded[plan.bodyIndex] ?? sheet
+    const behind = loaded.slice(0, plan.bodyIndex).filter((l): l is SpriteSheet => l !== null)
+    const front = loaded.slice(plan.bodyIndex + 1).filter((l): l is SpriteSheet => l !== null)
+    renderer.setLayers([...behind, body, ...front], behind.length)
     loop.wake()
   }
 
@@ -105,6 +95,12 @@ async function main(): Promise<void> {
     layout = petWindowLayout(renderer.petWidth, renderer.petHeight)
     // Le canvas a la taille de la fenêtre VOULUE (pas de innerWidth, qui vaut 1 px au démarrage).
     renderer.resize(layout.width, layout.height, dpr)
+    fx.resize(layout.width, layout.height, dpr, renderer.spritePixel, {
+      x: layout.offsetX,
+      y: layout.offsetY,
+      width: renderer.petWidth,
+      height: renderer.petHeight
+    })
     world.width = workArea.width
     world.height = workArea.height
     world.petWidth = renderer.petWidth
@@ -209,6 +205,12 @@ async function main(): Promise<void> {
     loop.wake()
   })
   api.onAppearance((a) => void applyAppearance(a))
+  let visibleNow = initial.visible
+  api.onFx((effect) => {
+    if (visibleNow) fx.play(effect)
+  })
+  // Dev uniquement : déclencher un effet depuis les DevTools (absent du build installé).
+  if (import.meta.env.DEV) (window as unknown as { devpetFx: (f: PetFx) => void }).devpetFx = (f) => fx.play(f)
   api.onReact((reaction) => {
     react(pet, reaction, Math.random)
     animator.play(animationFor(pet.state), true) // rejoue depuis la 1re frame
@@ -230,6 +232,8 @@ async function main(): Promise<void> {
   })
 
   api.onVisibility((visible) => {
+    visibleNow = visible
+    if (!visible) fx.clear()
     if (visible) {
       renderer.invalidate()
       loop.start()

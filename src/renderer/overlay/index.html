@@ -21,6 +21,13 @@
       canvas {
         display: block;
       }
+      /* Calque des effets : par-dessus le pet, transparent aux clics. */
+      #fx {
+        position: absolute;
+        left: 0;
+        top: 0;
+        pointer-events: none;
+      }
       body.hover canvas {
         cursor: grab;
       }
@@ -31,6 +38,7 @@
   </head>
   <body>
     <canvas id="stage"></canvas>
+    <canvas id="fx"></canvas>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

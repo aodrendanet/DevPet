@@ -19,6 +19,10 @@ que lui-même et ses amis acceptés.
 
 (Pour une future mise à jour du schéma, recolle simplement la nouvelle version : le script est relançable.)
 
+**Tu as installé le schéma avant la grande boutique ?** Lance aussi
+[`migrations/002-more-cosmetics.sql`](migrations/002-more-cosmetics.sql) (même manip) : tes amis
+verront jusqu'à 5 objets sur ton pet (skin, dos…) au lieu de 3. Sans elle, tout marche quand même.
+
 ## 3. Inscription sans email de confirmation (recommandé)
 
 Par défaut, Supabase envoie un email de confirmation à chaque inscription, et son service

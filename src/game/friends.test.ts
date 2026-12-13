@@ -26,7 +26,7 @@ describe('buildPayload', () => {
       streak: 3,
       level: 4,
       stage: 2,
-      cosmetics: ['cap', 'shades', 'scarf', 'extra']
+      cosmetics: ['mint', 'cap', 'cape', 'shades', 'scarf', 'extra']
     })
     expect(p).toEqual({
       week_key: '2026-12-07',
@@ -35,7 +35,7 @@ describe('buildPayload', () => {
       streak: 3,
       level: 4,
       stage: 2,
-      cosmetics: ['cap', 'shades', 'scarf']
+      cosmetics: ['mint', 'cap', 'cape', 'shades', 'scarf']
     })
     expect(Object.keys(p)).not.toContain('keys')
   })

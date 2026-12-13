@@ -4,7 +4,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type DevpetOverlayApi } from '@shared/ipc'
 import { PET_MOODS, type PetMood, type PetReaction } from '@shared/mood'
-import type { PetAppearance } from '@shared/game'
+import type { PetAppearance, PetFx } from '@shared/game'
 import type { Rect } from '@shared/types'
 
 /** Abonnement à un message main → renderer, avec désabonnement. */
@@ -25,7 +25,31 @@ const api: DevpetOverlayApi = {
     subscribe<unknown>(IPC.mood, (m) => PET_MOODS.includes(m as PetMood) && callback(m as PetMood)),
   onReact: (callback) =>
     subscribe<unknown>(IPC.react, (r) => (r === 'happy' || r === 'panic') && callback(r as PetReaction)),
-  onAppearance: (callback) => subscribe<PetAppearance>(IPC.appearance, callback)
+  onAppearance: (callback) => subscribe<PetAppearance>(IPC.appearance, callback),
+  onFx: (callback) => subscribe<PetFx>(IPC.fx, (fx) => isFx(fx) && callback(fx))
+}
+
+/** Seuls les effets connus, avec des nombres raisonnables, passent. */
+function isFx(v: unknown): v is PetFx {
+  if (typeof v !== 'object' || v === null) return false
+  const fx = v as Record<string, unknown>
+  const n = (k: string): boolean => typeof fx[k] === 'number' && Number.isFinite(fx[k]) && (fx[k] as number) >= 0 && (fx[k] as number) < 1e7
+  switch (fx.kind) {
+    case 'coins':
+      return n('amount')
+    case 'level-up':
+      return n('level')
+    case 'evolve':
+      return n('stage')
+    case 'achievement':
+      return n('reward')
+    case 'streak':
+      return n('days')
+    case 'purchase':
+      return true
+    default:
+      return false
+  }
 }
 
 contextBridge.exposeInMainWorld('devpet', api)

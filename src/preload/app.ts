@@ -28,6 +28,7 @@ const api: DevpetAppApi = {
   equip: (slot, itemId) => ipcRenderer.invoke(APP_IPC.equip, String(slot), itemId === null ? null : String(itemId)),
   getHistory: (days) => ipcRenderer.invoke(APP_IPC.getHistory, Number(days)),
   setNotifications: (enabled) => ipcRenderer.invoke(APP_IPC.setNotifications, enabled === true),
+  setAutoStart: (enabled) => ipcRenderer.invoke(APP_IPC.setAutoStart, enabled === true),
   getFriends: () => ipcRenderer.invoke(APP_IPC.getFriends),
   onFriends: (callback) => {
     const listener = (_e: IpcRendererEvent, s: FriendsStatus): void => callback(s)
