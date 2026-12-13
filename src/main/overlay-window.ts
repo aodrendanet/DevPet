@@ -104,6 +104,11 @@ export class OverlayWindow {
     this.win.webContents.send(IPC.visibility, false)
   }
 
+  /** Envoie un message au pet (ignoré si la fenêtre n'existe plus). */
+  send(channel: string, payload: unknown): void {
+    if (!this.win.isDestroyed()) this.win.webContents.send(channel, payload)
+  }
+
   /** N'accepte les messages que de NOTRE fenêtre. */
   private fromUs(e: IpcMainEvent): boolean {
     return !this.win.isDestroyed() && e.sender === this.win.webContents

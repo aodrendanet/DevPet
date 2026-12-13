@@ -23,4 +23,19 @@ describe('validateManifest', () => {
     m2.frameWidth = 31.5
     expect(() => validateManifest(m2)).toThrow(/frameWidth/)
   })
+
+  it('les animations d’humeur sont facultatives : repli sur une animation de base', () => {
+    const m = valid()
+    for (const name of ['type', 'sleep', 'happy', 'sad', 'panic']) delete m.animations[name]
+    const out = validateManifest(m)
+    expect(out.animations.type).toEqual(out.animations.sit)
+    expect(out.animations.panic).toEqual(out.animations.walk)
+    expect(out.animations.happy).toEqual(out.animations.idle)
+  })
+
+  it('une animation facultative présente mais invalide est signalée', () => {
+    const m = valid()
+    m.animations.sleep = { row: 7, frames: 0, fps: 2, loop: true }
+    expect(() => validateManifest(m)).toThrow(/sleep\.frames/)
+  })
 })

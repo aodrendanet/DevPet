@@ -27,6 +27,9 @@
       "@storage/*": [
         "./src/storage/*"
       ],
+      "@game/*": [
+        "./src/game/*"
+      ],
       "@tracker/*": [
         "./src/tracker/*"
       ]
@@ -43,6 +46,8 @@
     "src/preload/**/*.ts",
     "src/storage/**/*.ts",
     "src/shared/**/*.ts",
+    "src/game/**/*.ts",
+    "src/integrations/**/*.ts",
     "src/tracker/**/*.ts"
   ],
   "exclude": [

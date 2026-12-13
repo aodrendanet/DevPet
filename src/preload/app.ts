@@ -7,6 +7,8 @@ import type { LiveStatus } from '@shared/activity'
 const api: DevpetAppApi = {
   getSettings: () => ipcRenderer.invoke(APP_IPC.getSettings),
   setTracking: (tracking) => ipcRenderer.invoke(APP_IPC.setTracking, tracking),
+  setIntegrations: ({ localServer, port }) => ipcRenderer.invoke(APP_IPC.setIntegrations, { localServer, port }),
+  regenerateToken: () => ipcRenderer.invoke(APP_IPC.regenerateToken),
   pickFolder: () => ipcRenderer.invoke(APP_IPC.pickFolder),
   getStatus: () => ipcRenderer.invoke(APP_IPC.getStatus),
   onStatus: (callback) => {

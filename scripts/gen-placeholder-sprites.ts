@@ -2,7 +2,7 @@
 //   npm run gen:sprites
 //
 // Sorties :
-//   assets/pets/default/spritesheet.png   (4 colonnes × 6 lignes de frames 32×32)
+//   assets/pets/default/spritesheet.png   (4 colonnes × 11 lignes de frames 32×32)
 //   assets/pets/default/spritesheet.json  (manifeste lu par src/pet/spritesheet.ts)
 //   resources/tray/icon.png               (32×32)
 //
@@ -25,7 +25,12 @@ const C = {
   eye: [34, 24, 46, 255],
   shine: [255, 255, 255, 255],
   cheek: [255, 122, 122, 255],
-  mouth: [122, 42, 56, 255]
+  mouth: [122, 42, 56, 255],
+  key: [70, 64, 88, 255],
+  keyTop: [200, 194, 220, 255],
+  sweat: [140, 204, 255, 255],
+  spark: [255, 232, 110, 255],
+  zzz: [236, 232, 250, 255]
 } satisfies Record<string, RGBA>
 
 const FW = 32
@@ -76,7 +81,7 @@ class Frame {
   }
 }
 
-type Eyes = 'open' | 'blink' | 'wide' | 'happy' | 'squeeze'
+type Eyes = 'open' | 'blink' | 'wide' | 'happy' | 'squeeze' | 'sad' | 'down'
 
 interface Spec {
   cx: number
@@ -86,9 +91,11 @@ interface Spec {
   feet?: Array<[number, number, number?, number?]>
   arms?: Array<[number, number, number, number]>
   eyes: Eyes
-  mouth?: 'smile' | 'o' | 'none'
+  mouth?: 'smile' | 'o' | 'none' | 'frown'
   /** Décalage horizontal du visage (le pet regarde à droite). */
   face?: number
+  /** Accessoires dessinés PAR-DESSUS le pet (clavier, Zzz, gouttes…). */
+  props?: (f: Frame) => void
 }
 
 function eye(f: Frame, x: number, y: number, kind: Eyes, mirror: boolean): void {
@@ -108,6 +115,14 @@ function eye(f: Frame, x: number, y: number, kind: Eyes, mirror: boolean): void 
       f.set(x, y + 2, C.eye)
       f.set(x + 1, y + 1, C.eye)
       f.set(x + 2, y + 2, C.eye)
+      break
+    case 'sad': // paupière tombante vers l'extérieur
+      f.rect(x, y + 1, 2, 2, C.eye)
+      f.set(mirror ? x + 2 : x - 1, y + 1, C.eye)
+      break
+    case 'down': // regarde vers le bas (le clavier)
+      f.rect(x, y + 1, 2, 2, C.eye)
+      f.set(x + 1, y + 2, C.shine)
       break
     case 'squeeze': // > <
       if (mirror) {
@@ -141,13 +156,67 @@ function draw(spec: Spec): Frame {
   f.onBody(fx + 5, ey + 3, C.cheek)
   f.onBody(fx + 6, ey + 3, C.cheek)
   if (spec.mouth === 'o') f.rect(fx, ey + 4, 2, 2, C.mouth)
-  else if (spec.mouth !== 'none') {
+  else if (spec.mouth === 'frown') {
+    f.set(fx - 1, ey + 5, C.mouth)
+    f.set(fx, ey + 4, C.mouth)
+    f.set(fx + 1, ey + 4, C.mouth)
+    f.set(fx + 2, ey + 5, C.mouth)
+  } else if (spec.mouth !== 'none') {
     f.set(fx - 1, ey + 4, C.mouth)
     f.set(fx, ey + 5, C.mouth)
     f.set(fx + 1, ey + 5, C.mouth)
     f.set(fx + 2, ey + 4, C.mouth)
   }
+  spec.props?.(f)
   return f
+}
+
+// ---------------------------------------------------------------- accessoires
+/** Mini-clavier posé devant le pet (à droite), avec ses deux "mains" dont une appuie. */
+const keyboard =
+  (press: 0 | 1) =>
+  (f: Frame): void => {
+    // Clavier vu de trois quarts : plateau + rangée de touches.
+    f.rect(15, 25, 17, 6, C.outline)
+    f.rect(16, 26, 15, 4, C.key)
+    for (let x = 17; x < 30; x += 2) {
+      f.set(x, 27, C.keyTop)
+      f.set(x + 1, 28, C.keyTop)
+    }
+    // Mains (petits ronds orange) : celle qui tape descend d'un pixel.
+    const hand = (x: number, down: boolean): void => {
+      const y = down ? 24 : 23
+      f.rect(x - 1, y - 1, 5, 4, C.outline)
+      f.rect(x, y, 3, 2, C.body)
+      f.set(x, y, C.light)
+    }
+    hand(18, press === 0)
+    hand(25, press === 1)
+  }
+
+/** Lettre Z de 4×4 (pour le sommeil). */
+const zed = (f: Frame, x: number, y: number): void => {
+  // Contour sombre + cœur clair : lisible sur fond clair comme sombre.
+  f.rect(x - 1, y - 1, 6, 6, C.outline)
+  f.rect(x, y, 4, 1, C.zzz)
+  f.set(x + 2, y + 1, C.zzz)
+  f.set(x + 1, y + 2, C.zzz)
+  f.rect(x, y + 3, 4, 1, C.zzz)
+}
+
+const sparkle = (f: Frame, x: number, y: number): void => {
+  f.set(x, y, C.spark)
+  f.set(x - 1, y, C.spark)
+  f.set(x + 1, y, C.spark)
+  f.set(x, y - 1, C.spark)
+  f.set(x, y + 1, C.spark)
+}
+
+const drop = (f: Frame, x: number, y: number): void => {
+  f.rect(x - 1, y - 1, 3, 2, C.outline)
+  f.rect(x - 2, y + 1, 5, 3, C.outline)
+  f.set(x, y, C.sweat)
+  f.rect(x - 1, y + 1, 3, 2, C.sweat)
 }
 
 // ---------------------------------------------------------------- animations
@@ -215,6 +284,68 @@ const ANIMS: Array<{ name: string; fps: number; loop: boolean; frames: Spec[] }>
     frames: [
       { cx: 16, cy: 24, rx: 13, ry: 6.5, feet: [[7, 29], [21, 29]], eyes: 'squeeze', mouth: 'none' },
       { cx: 16, cy: 22, rx: 11.5, ry: 8.5, feet, eyes: 'blink' }
+    ]
+  },
+  // ---- Phase 3 : humeurs (facultatives pour un pet personnalisé, voir spritesheet.ts)
+  {
+    name: 'type', // assis, tape sur son mini-clavier
+    fps: 4,
+    loop: true,
+    frames: [
+      { cx: 13, cy: 22.5, rx: 11, ry: 8, eyes: 'down', mouth: 'none', face: 3, props: keyboard(0) },
+      { cx: 13, cy: 22.7, rx: 11.2, ry: 7.8, eyes: 'down', mouth: 'none', face: 3, props: keyboard(1) },
+      { cx: 13, cy: 22.5, rx: 11, ry: 8, eyes: 'down', mouth: 'none', face: 3, props: keyboard(0) },
+      { cx: 13, cy: 22.5, rx: 11, ry: 8, eyes: 'blink', mouth: 'none', face: 3, props: keyboard(1) }
+    ]
+  },
+  {
+    name: 'sleep', // aplati, yeux fermés, Zzz qui montent
+    fps: 1.5,
+    loop: true,
+    frames: [
+      { cx: 15, cy: 24, rx: 12.5, ry: 6.5, eyes: 'blink', mouth: 'none', props: (f) => zed(f, 25, 10) },
+      { cx: 15, cy: 24.2, rx: 12.8, ry: 6.3, eyes: 'blink', mouth: 'none', props: (f) => zed(f, 26, 7) },
+      { cx: 15, cy: 24, rx: 12.5, ry: 6.5, eyes: 'blink', mouth: 'none', props: (f) => (zed(f, 27, 2), zed(f, 22, 11)) }
+    ]
+  },
+  {
+    name: 'happy', // saute de joie, étincelles
+    fps: 8,
+    loop: true,
+    frames: [
+      { cx: 16, cy: 23, rx: 12, ry: 7.5, feet: [[8, 29], [20, 29]], eyes: 'happy' },
+      {
+        cx: 16, cy: 16, rx: 10, ry: 10, feet: [[10, 26, 3, 2], [19, 26, 3, 2]], arms: [[4, 6, 3, 6], [25, 6, 3, 6]],
+        eyes: 'happy', mouth: 'o', props: (f) => (sparkle(f, 3, 3), sparkle(f, 28, 2))
+      },
+      {
+        cx: 16, cy: 14, rx: 10, ry: 10, feet: [[10, 24, 3, 2], [19, 24, 3, 2]], arms: [[4, 3, 3, 6], [25, 3, 3, 6]],
+        eyes: 'happy', mouth: 'o', props: (f) => (sparkle(f, 2, 8), sparkle(f, 29, 7))
+      },
+      { cx: 16, cy: 19, rx: 10.5, ry: 9.5, feet, eyes: 'happy' }
+    ]
+  },
+  {
+    name: 'sad', // assis, tête basse, larme
+    fps: 1.5,
+    loop: true,
+    frames: [
+      { cx: 16, cy: 23, rx: 11.5, ry: 7.5, feet: [[21, 29, 5, 2]], eyes: 'sad', mouth: 'frown', face: 2 },
+      {
+        cx: 16, cy: 23.2, rx: 11.7, ry: 7.3, feet: [[21, 29, 5, 2]], eyes: 'sad', mouth: 'frown', face: 2,
+        props: (f) => f.onBody(15, 23, C.sweat)
+      }
+    ]
+  },
+  {
+    name: 'panic', // court, bras en l'air, gouttes de sueur
+    fps: 10,
+    loop: true,
+    frames: [
+      { ...base, feet: [[8, 29], [20, 28]], arms: [[4, 9, 3, 5], [25, 7, 3, 5]], eyes: 'wide', mouth: 'o', props: (f) => drop(f, 5, 4) },
+      { ...base, cy: 19.5, feet: [[10, 29], [19, 29]], arms: [[4, 7, 3, 5], [25, 9, 3, 5]], eyes: 'wide', mouth: 'o', props: (f) => drop(f, 27, 3) },
+      { ...base, feet: [[9, 28], [21, 29]], arms: [[4, 9, 3, 5], [25, 7, 3, 5]], eyes: 'wide', mouth: 'o', props: (f) => drop(f, 4, 6) },
+      { ...base, cy: 19.5, feet: [[10, 29], [19, 29]], arms: [[4, 7, 3, 5], [25, 9, 3, 5]], eyes: 'wide', mouth: 'o', props: (f) => drop(f, 28, 5) }
     ]
   }
 ]

@@ -67,6 +67,36 @@ que quand une app de code est au premier plan ; il est arrêté en pause.
 **Coût CPU** (mesuré) : chaque collecteur seul coûte ~0 % au repos. Le hook coûte ~1 % d'un cœur
 seulement quand la souris bouge en continu dans une app de code.
 
+## Les humeurs du pet
+
+Le pet suit ton activité (calculé côté main dans `src/game/mood.ts`, envoyé au pet seulement
+quand ça change) :
+
+| Humeur | Quand | Ce qu'il fait |
+|---|---|---|
+| **coding** | tu codes | s'assoit et tape sur son mini-clavier |
+| **focus** | 20 min de code d'affilée | va dans le coin droit et tape sans bouger, pour ne pas te distraire |
+| **sleep** | plus aucune entrée sur le PC depuis 5 min | dort (Zzz) |
+| **sad** | rien codé hier ni aujourd'hui | s'assoit tristement, marche au ralenti |
+| **normal** | le reste du temps | se promène, s'assoit |
+
+Réactions ponctuelles : **saut de joie** à chaque commit et toutes les 30 min de code dans la
+journée ; **panique** quand un build échoue.
+
+**Build raté → panique.** Deviner les builds de chaque outil en lisant leurs logs serait fragile,
+donc c'est ton script de build qui prévient le pet. Active **Settings → Integrations → Local
+server** : un petit serveur écoute alors sur `127.0.0.1` (jamais sur le réseau) et exige un jeton
+secret. Copie la commande proposée, par exemple :
+
+```
+npm run build || curl.exe -s -X POST -H "X-Devpet-Token: <jeton>" http://127.0.0.1:47823/event/build-failed
+```
+
+`/event/build-passed` le rend content. Une page web ouverte dans ton navigateur ne peut pas
+déclencher ces événements : en-tête `Origin` refusé, en-tête personnalisé obligatoire, `Host` vérifié.
+
+Dev : `DEVPET_FORCE_MOOD=sleep npm run dev` fige une humeur pour voir son animation.
+
 ## Remplacer le pet
 
 1. Dessine une spritesheet PNG : **une ligne par animation**, frames de gauche à droite,
@@ -90,7 +120,9 @@ seulement quand la souris bouge en continu dans une app de code.
 }
 ```
 
-Les 6 animations sont obligatoires ; une erreur dans le JSON est signalée en clair au démarrage.
+Les 6 animations ci-dessus sont obligatoires. Celles des humeurs sont **facultatives** :
+`type`, `sleep`, `happy`, `sad` et `panic`. Si elles manquent, le pet utilise une animation de
+repli (`sit`, `idle` ou `walk`). Une erreur dans le JSON est signalée en clair au démarrage.
 Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 `npm run gen:sprites` régénère le placeholder (⚠ écrase le PNG et le JSON).
 
@@ -107,6 +139,9 @@ Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 | `tracking.apps` | VS Code, Cursor, Visual Studio, Rider, Godot, GameMaker, Unity, terminaux | apps de code : `{ id, name, processes: ["code.exe", "godot*.exe"], enabled }` |
 | `tracking.folders` | `[]` | dossiers de projet suivis |
 | `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
+| `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |
+| `integrations.port` | `47823` | son port (1024–65535) |
+| `integrations.token` | aléatoire | secret exigé par chaque requête |
 
 Tout se règle aussi depuis **Settings…** dans le tray. Une valeur invalide dans le fichier est
 remplacée par sa valeur par défaut, sans casser le reste.
@@ -122,5 +157,6 @@ src/
   storage/   config + JSON atomique
   shared/    types et canaux IPC communs main/renderer
   tracker/   détection d'activité : règles pures (testées) + collecteurs système
-  game/      Phase 4 — monnaie, XP, succès, boutique
+  game/      règles de jeu pures : humeur du pet (Phase 3), récompenses (Phase 4)
+  integrations/ serveur HTTP local (127.0.0.1) : builds, overlay OBS
 ```

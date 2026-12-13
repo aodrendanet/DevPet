@@ -15,7 +15,8 @@ describe('normalizeConfig', () => {
       petVisible: false,
       trackingPaused: true,
       pet: { scale: 4, walkSpeed: 60 },
-      tracking: DEFAULT_CONFIG.tracking
+      tracking: DEFAULT_CONFIG.tracking,
+      integrations: DEFAULT_CONFIG.integrations
     })
   })
 
@@ -73,5 +74,13 @@ describe('normalizeConfig — tracking', () => {
     const cfg = normalizeConfig({ tracking: { folders: ['C:/a', 'C:/a', '', 3], idleTimeoutMinutes: 999 } })
     expect(cfg.tracking.folders).toEqual(['C:/a'])
     expect(cfg.tracking.idleTimeoutMinutes).toBe(LIMITS.idleTimeoutMinutes.max)
+  })
+
+  it('integrations : serveur local désactivé par défaut, port borné, jeton validé', () => {
+    expect(DEFAULT_CONFIG.integrations.localServer).toBe(false)
+    const ok = normalizeConfig({ integrations: { localServer: true, port: 50000, token: 'a'.repeat(32) } })
+    expect(ok.integrations).toEqual({ localServer: true, port: 50000, token: 'a'.repeat(32) })
+    const bad = normalizeConfig({ integrations: { localServer: 'yes', port: 80, token: 'short' } })
+    expect(bad.integrations).toEqual({ localServer: false, port: LIMITS.port.min, token: '' })
   })
 })

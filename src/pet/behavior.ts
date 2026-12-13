@@ -1,4 +1,4 @@
-// Machine à états du pet (Phase 1). Module PUR : pas de DOM, pas de temps réel, hasard injecté.
+// Machine à états du pet. Module PUR : pas de DOM, pas de temps réel, hasard injecté.
 //
 //            ┌──────── timer ───────┐
 //            ▼                      │
@@ -6,12 +6,41 @@
 //    ▲
 //    │   n'importe quel état ── grab() ──► dragged ── release() ──► falling ──► (landing) ──► idle
 //
+// Par-dessus, l'HUMEUR (envoyée par le main, voir shared/mood.ts) oriente les choix "libres" :
+//   coding → type (tape sur son clavier) · focus → marche jusqu'au coin droit puis type
+//   sleep → sleep · sad → sad (assis, triste) ou marche lente · normal → comportement ci-dessus
+// Et deux RÉACTIONS ponctuelles : happy (saute de joie), panic (court dans tous les sens).
+// Un changement d'humeur interrompt tout de suite les états "libres" ; jamais un drag ou une chute.
+//
 // L'état est un objet mutable modifié en place (zéro allocation par frame). Le rendu, lui,
 // ne fait que LIRE cet état pour choisir l'animation et la position.
+import type { PetMood, PetReaction } from '@shared/mood'
 import { type Arena, type Body, floorY, maxX, stepFalling } from './physics'
 
-export type PetStateName = 'idle' | 'walk' | 'sit' | 'dragged' | 'falling' | 'landing'
-export type AnimationName = 'idle' | 'walk' | 'sit' | 'drag' | 'fall' | 'land'
+export type PetStateName =
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'dragged'
+  | 'falling'
+  | 'landing'
+  | 'type'
+  | 'sleep'
+  | 'sad'
+  | 'happy'
+  | 'panic'
+export type AnimationName =
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'drag'
+  | 'fall'
+  | 'land'
+  | 'type'
+  | 'sleep'
+  | 'happy'
+  | 'sad'
+  | 'panic'
 
 /** Source de hasard dans [0, 1[ (Math.random en prod, suite fixe dans les tests). */
 export type Rng = () => number
@@ -23,6 +52,9 @@ export interface PetModel {
   /** Sens du regard : 1 = droite, -1 = gauche. */
   dir: 1 | -1
   body: Body
+  mood: PetMood
+  /** Destination d'une marche dirigée (focus → coin), null = promenade libre. */
+  targetX: number | null
 }
 
 export interface World extends Arena {
@@ -34,8 +66,17 @@ export const DURATIONS = {
   idle: [1.5, 4],
   walk: [2, 6],
   sit: [4, 10],
-  landing: [0.25, 0.25]
+  landing: [0.25, 0.25],
+  // États d'humeur : longs, puis on re-décide (l'humeur a pu changer entre-temps).
+  type: [20, 40],
+  sleep: [30, 60],
+  sad: [6, 12],
+  happy: [1.6, 1.6],
+  panic: [3, 3]
 } as const
+
+/** Vitesse de marche relative selon l'humeur / la réaction. */
+export const SPEED_FACTOR = { sad: 0.5, panic: 3 } as const
 
 /** Impact vertical (px/s) au-delà duquel le pet "s'écrase" (animation d'atterrissage). */
 export const HARD_LANDING_SPEED = 600
@@ -46,24 +87,66 @@ const between = (rng: Rng, [min, max]: readonly [number, number]): number => min
 
 function enter(pet: PetModel, state: PetStateName, rng: Rng): void {
   pet.state = state
-  if (state === 'idle' || state === 'walk' || state === 'sit' || state === 'landing') {
-    pet.timer = between(rng, DURATIONS[state])
-  } else {
-    pet.timer = 0
-  }
-  // Changement de direction au hasard au début de chaque marche.
-  if (state === 'walk') pet.dir = rng() < 0.5 ? -1 : 1
+  pet.timer = state in DURATIONS ? between(rng, DURATIONS[state as keyof typeof DURATIONS]) : 0
+  // Changement de direction au hasard au début de chaque marche libre.
+  if ((state === 'walk' && pet.targetX === null) || state === 'panic') pet.dir = rng() < 0.5 ? -1 : 1
 }
 
-export function createPet(world: World, rng: Rng): PetModel {
+export function createPet(world: World, rng: Rng, mood: PetMood = 'normal'): PetModel {
   const pet: PetModel = {
     state: 'idle',
     timer: 0,
     dir: 1,
-    body: { x: maxX(world) * rng(), y: floorY(world), vx: 0, vy: 0 }
+    body: { x: maxX(world) * rng(), y: floorY(world), vx: 0, vy: 0 },
+    mood,
+    targetX: null
   }
-  enter(pet, 'idle', rng)
+  decide(pet, world, rng)
   return pet
+}
+
+/** États où le pet est "libre" : un changement d'humeur peut l'interrompre. */
+const FREE_STATES: ReadonlySet<PetStateName> = new Set(['idle', 'walk', 'sit', 'type', 'sleep', 'sad'])
+
+/** Le coin où le pet se met en focus (côté horloge, en bas à droite). */
+const focusCorner = (world: World): number => maxX(world)
+
+/** Choisit le prochain état libre selon l'humeur. */
+function decide(pet: PetModel, world: World, rng: Rng): void {
+  pet.targetX = null
+  switch (pet.mood) {
+    case 'sleep':
+      return enter(pet, 'sleep', rng)
+    case 'coding':
+      return enter(pet, 'type', rng)
+    case 'focus': {
+      const corner = focusCorner(world)
+      if (Math.abs(pet.body.x - corner) < 1) return enter(pet, 'type', rng)
+      pet.targetX = corner
+      pet.dir = corner > pet.body.x ? 1 : -1
+      return enter(pet, 'walk', rng)
+    }
+    case 'sad': {
+      const r = rng()
+      return enter(pet, r < 0.6 ? 'sad' : r < 0.9 ? 'walk' : 'idle', rng)
+    }
+    case 'normal':
+      return enter(pet, 'idle', rng)
+  }
+}
+
+/** Le main a changé l'humeur : on l'applique tout de suite si le pet est libre. */
+export function setMood(pet: PetModel, mood: PetMood, world: World, rng: Rng): void {
+  if (mood === pet.mood) return
+  pet.mood = mood
+  if (FREE_STATES.has(pet.state)) decide(pet, world, rng)
+}
+
+/** Réaction ponctuelle (ignorée en plein drag ou en pleine chute). */
+export function react(pet: PetModel, reaction: PetReaction, rng: Rng): void {
+  if (pet.state === 'dragged' || pet.state === 'falling') return
+  pet.targetX = null
+  enter(pet, reaction, rng)
 }
 
 /** Après la fin de idle : on choisit la suite (60 % marcher, 25 % s'asseoir, 15 % rester). */
@@ -92,16 +175,49 @@ export function update(pet: PetModel, dt: number, world: World, rng: Rng): void 
 
   switch (pet.state) {
     case 'idle':
-    case 'sit':
-    case 'landing':
       pet.timer -= dt
-      if (pet.timer <= 0) enter(pet, pet.state === 'idle' ? pickAfterIdle(rng) : 'idle', rng)
+      if (pet.timer <= 0) {
+        // Humeur normale : promenade aléatoire ; sinon l'humeur décide.
+        if (pet.mood === 'normal') enter(pet, pickAfterIdle(rng), rng)
+        else decide(pet, world, rng)
+      }
       break
 
-    case 'walk': {
-      b.x += pet.dir * world.walkSpeed * dt
-      // Demi-tour aux bords de l'écran.
+    case 'sit':
+    case 'landing':
+    case 'type':
+    case 'sleep':
+    case 'sad':
+    case 'happy':
+      pet.timer -= dt
+      if (pet.timer <= 0) {
+        if (pet.mood === 'normal') enter(pet, 'idle', rng)
+        else decide(pet, world, rng)
+      }
+      break
+
+    case 'walk':
+    case 'panic': {
+      const speed =
+        world.walkSpeed *
+        (pet.state === 'panic' ? SPEED_FACTOR.panic : pet.mood === 'sad' ? SPEED_FACTOR.sad : 1)
       const right = maxX(world)
+      if (pet.targetX !== null) {
+        // Marche dirigée (focus) : on s'arrête pile sur la cible.
+        const target = Math.min(Math.max(pet.targetX, 0), right)
+        const step = speed * dt
+        if (Math.abs(target - b.x) <= step) {
+          b.x = target
+          pet.targetX = null
+          enter(pet, 'type', rng)
+        } else {
+          pet.dir = target > b.x ? 1 : -1
+          b.x += pet.dir * step
+        }
+        break
+      }
+      b.x += pet.dir * speed * dt
+      // Demi-tour aux bords de l'écran.
       if (b.x <= 0) {
         b.x = 0
         pet.dir = 1
@@ -110,7 +226,10 @@ export function update(pet: PetModel, dt: number, world: World, rng: Rng): void 
         pet.dir = -1
       }
       pet.timer -= dt
-      if (pet.timer <= 0) enter(pet, 'idle', rng)
+      if (pet.timer <= 0) {
+        if (pet.mood === 'normal') enter(pet, 'idle', rng)
+        else decide(pet, world, rng)
+      }
       break
     }
 
@@ -123,7 +242,11 @@ export function update(pet: PetModel, dt: number, world: World, rng: Rng): void 
         const h = Math.min(remaining, MAX_PHYSICS_STEP)
         remaining -= h
         const impact = stepFalling(b, h, world)
-        if (impact !== null) enter(pet, impact > HARD_LANDING_SPEED ? 'landing' : 'idle', rng)
+        if (impact !== null) {
+          if (impact > HARD_LANDING_SPEED) enter(pet, 'landing', rng)
+          else if (pet.mood === 'normal') enter(pet, 'idle', rng)
+          else decide(pet, world, rng)
+        }
       }
       break
     }
@@ -136,6 +259,7 @@ export function update(pet: PetModel, dt: number, world: World, rng: Rng): void 
 
 export function grab(pet: PetModel): void {
   pet.state = 'dragged'
+  pet.targetX = null
   pet.timer = 0
   pet.body.vx = 0
   pet.body.vy = 0
@@ -157,7 +281,7 @@ export function release(pet: PetModel, vx: number, vy: number): void {
 
 /** Le pet bouge-t-il ? */
 export function isMoving(pet: PetModel): boolean {
-  return pet.state === 'walk' || pet.state === 'falling' || pet.state === 'dragged'
+  return pet.state === 'walk' || pet.state === 'panic' || pet.state === 'falling' || pet.state === 'dragged'
 }
 
 /**
@@ -177,7 +301,9 @@ export function nextWake(pet: PetModel, msUntilNextAnimFrame: number): 'frame' |
   if (pet.state === 'dragged' || pet.state === 'falling') return 'frame'
   const untilStateEnd = Math.max(0, pet.timer) * 1000
   const wake = Math.min(msUntilNextAnimFrame, untilStateEnd)
-  return pet.state === 'walk' ? Math.min(wake, 1000 / WALK_STEP_FPS) : wake
+  // Marche dirigée : pas de timer, seule l'arrivée compte → réveil à chaque pas.
+  if (pet.state === 'walk' && pet.targetX !== null) return Math.min(msUntilNextAnimFrame, 1000 / WALK_STEP_FPS)
+  return pet.state === 'walk' || pet.state === 'panic' ? Math.min(wake, 1000 / WALK_STEP_FPS) : wake
 }
 
 const ANIMATIONS: Record<PetStateName, AnimationName> = {
@@ -186,7 +312,12 @@ const ANIMATIONS: Record<PetStateName, AnimationName> = {
   sit: 'sit',
   dragged: 'drag',
   falling: 'fall',
-  landing: 'land'
+  landing: 'land',
+  type: 'type',
+  sleep: 'sleep',
+  sad: 'sad',
+  happy: 'happy',
+  panic: 'panic'
 }
 
 /** Association état → nom d'animation dans la spritesheet. */

@@ -12,7 +12,18 @@ import manifestJson from '@assets/pets/default/spritesheet.json'
 import spritesheetUrl from '@assets/pets/default/spritesheet.png?inline'
 import type { Rect } from '@shared/types'
 import { Animator } from '@pet/animator'
-import { type World, animationFor, createPet, dragTo, grab, nextWake, release, update } from '@pet/behavior'
+import {
+  type World,
+  animationFor,
+  createPet,
+  dragTo,
+  grab,
+  nextWake,
+  react,
+  release,
+  setMood,
+  update
+} from '@pet/behavior'
 import { AdaptiveLoop } from '@pet/loop'
 import { PetRenderer } from '@pet/pet-renderer'
 import { DragTracker } from '@pet/physics'
@@ -47,7 +58,7 @@ async function main(): Promise<void> {
   }
   relayout()
 
-  const pet = createPet(world, Math.random)
+  const pet = createPet(world, Math.random, initial.mood)
   const animator = new Animator(manifest.animations, animationFor(pet.state))
   const drag = new DragTracker()
   const windowRect: Rect = { x: 0, y: 0, width: 0, height: 0 }
@@ -68,6 +79,10 @@ async function main(): Promise<void> {
     api.place(windowRect)
   }
 
+  // Le sprite regarde à droite ; on le retourne pour aller à gauche. Sauf quand il dort : il est
+  // symétrique, et ses "Z" ne doivent pas apparaître en miroir.
+  const flipped = (): boolean => pet.dir < 0 && pet.state !== 'sleep'
+
   // ---------------------------------------------------------------- boucle
   const loop = new AdaptiveLoop((dt) => {
     update(pet, dt, world, Math.random)
@@ -75,7 +90,7 @@ async function main(): Promise<void> {
     animator.update(dt)
     placeWindow()
     // Toujours au même endroit dans la fenêtre : ne redessine que si la frame ou le sens change.
-    renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, pet.dir < 0)
+    renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, flipped())
     return nextWake(pet, animator.msUntilNextFrame())
   })
 
@@ -133,6 +148,18 @@ async function main(): Promise<void> {
   window.addEventListener('pointerup', endDrag)
   window.addEventListener('pointercancel', endDrag)
 
+  // ---------------------------------------------------------------- humeur (Phase 3)
+  // Le main n'envoie que les changements : aucun réveil périodique de cette fenêtre.
+  api.onMood((mood) => {
+    setMood(pet, mood, world, Math.random)
+    loop.wake()
+  })
+  api.onReact((reaction) => {
+    react(pet, reaction, Math.random)
+    animator.play(animationFor(pet.state), true) // rejoue depuis la 1re frame
+    loop.wake()
+  })
+
   // ---------------------------------------------------------------- écran & visibilité
   api.onWorkArea((wa) => {
     workArea = wa
@@ -160,7 +187,7 @@ async function main(): Promise<void> {
 
   // Place la fenêtre et dessine une première fois avant que le main ne l'affiche.
   placeWindow()
-  renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, pet.dir < 0)
+  renderer.draw(layout.offsetX, layout.offsetY, animator.name, animator.frame, flipped())
   if (initial.visible) loop.start()
 }
 

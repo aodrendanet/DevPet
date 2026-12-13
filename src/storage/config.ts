@@ -5,7 +5,7 @@
 // une config complète et valide. Un champ invalide est remplacé par sa valeur par défaut,
 // sans faire échouer le reste.
 import type { CodeApp } from '@shared/activity'
-import type { PetSettings, TrackingSettings } from '@shared/types'
+import type { IntegrationSettings, PetSettings, TrackingSettings } from '@shared/types'
 import { DEFAULT_CODE_APPS } from '@tracker/app-matcher'
 
 export interface AppConfig {
@@ -16,6 +16,7 @@ export interface AppConfig {
   trackingPaused: boolean
   pet: PetSettings
   tracking: TrackingSettings
+  integrations: IntegrationSettings
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -27,14 +28,18 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
     apps: DEFAULT_CODE_APPS.map((a) => ({ ...a, processes: [...a.processes] })),
     folders: [] as string[],
     idleTimeoutMinutes: 2
-  })
+  }),
+  // Le jeton vide est remplacé par un secret aléatoire au démarrage (main/index.ts).
+  integrations: Object.freeze({ localServer: false, port: 47823, token: '' })
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
 export const LIMITS = {
   scale: { min: 1, max: 8 },
   walkSpeed: { min: 5, max: 300 },
-  idleTimeoutMinutes: { min: 1, max: 30 }
+  idleTimeoutMinutes: { min: 1, max: 30 },
+  // Ports non privilégiés uniquement.
+  port: { min: 1024, max: 65535 }
 } as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -80,6 +85,17 @@ export function normalizeTracking(raw: unknown): TrackingSettings {
   return { apps, folders, idleTimeoutMinutes: num(src.idleTimeoutMinutes, defaults.idleTimeoutMinutes, min, max) }
 }
 
+export function normalizeIntegrations(raw: unknown): IntegrationSettings {
+  const src = isRecord(raw) ? raw : {}
+  const d = DEFAULT_CONFIG.integrations
+  const token = typeof src.token === 'string' && /^[a-f0-9]{32,128}$/.test(src.token) ? src.token : ''
+  return {
+    localServer: bool(src.localServer, d.localServer),
+    port: Math.round(num(src.port, d.port, LIMITS.port.min, LIMITS.port.max)),
+    token
+  }
+}
+
 export function normalizeConfig(raw: unknown): AppConfig {
   const src = isRecord(raw) ? raw : {}
   const pet = isRecord(src.pet) ? src.pet : {}
@@ -92,6 +108,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
       scale: Math.round(num(pet.scale, DEFAULT_CONFIG.pet.scale, LIMITS.scale.min, LIMITS.scale.max)),
       walkSpeed: num(pet.walkSpeed, DEFAULT_CONFIG.pet.walkSpeed, LIMITS.walkSpeed.min, LIMITS.walkSpeed.max)
     },
-    tracking: normalizeTracking(src.tracking)
+    tracking: normalizeTracking(src.tracking),
+    integrations: normalizeIntegrations(src.integrations)
   }
 }

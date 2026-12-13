@@ -11,7 +11,9 @@ import {
   grab,
   isMoving,
   nextWake,
+  react,
   release,
+  setMood,
   update
 } from './behavior'
 import { floorY, maxX } from './physics'
@@ -28,7 +30,7 @@ const seq =
   }
 
 function petAt(state: PetModel['state'], x = 400, timer = 1): PetModel {
-  return { state, timer, dir: 1, body: { x, y: floorY(world), vx: 0, vy: 0 } }
+  return { state, timer, dir: 1, body: { x, y: floorY(world), vx: 0, vy: 0 }, mood: 'normal', targetX: null }
 }
 
 /** Fait tourner la simulation `seconds` secondes à 60 fps. */
@@ -225,5 +227,92 @@ describe('animationFor', () => {
     expect(animationFor('dragged')).toBe('drag')
     expect(animationFor('falling')).toBe('fall')
     expect(animationFor('landing')).toBe('land')
+  })
+})
+
+describe('humeurs (Phase 3)', () => {
+  it('coding : le pet s’arrête et tape, tout de suite', () => {
+    const pet = petAt('walk')
+    setMood(pet, 'coding', world, seq(0.5))
+    expect(pet.state).toBe('type')
+    const x = pet.body.x
+    run(pet, 60)
+    expect(pet.state).toBe('type') // il re-décide, mais reste au clavier
+    expect(pet.body.x).toBe(x)
+  })
+
+  it('focus : marche jusqu’au coin droit, puis tape sans bouger', () => {
+    const pet = petAt('idle', 100)
+    setMood(pet, 'focus', world, seq(0.5))
+    expect(pet.state).toBe('walk')
+    expect(isMoving(pet)).toBe(true)
+    run(pet, (maxX(world) - 100) / world.walkSpeed + 1)
+    expect(pet.body.x).toBe(maxX(world))
+    expect(pet.state).toBe('type')
+    run(pet, 120)
+    expect(pet.body.x).toBe(maxX(world))
+  })
+
+  it('sleep : dort, et se réveille quand l’humeur revient à normal', () => {
+    const pet = petAt('sit')
+    setMood(pet, 'sleep', world, seq(0.5))
+    expect(pet.state).toBe('sleep')
+    run(pet, 120)
+    expect(pet.state).toBe('sleep')
+    setMood(pet, 'normal', world, seq(0.5))
+    expect(pet.state).toBe('idle')
+  })
+
+  it('sad : surtout assis tristement, et marche au ralenti', () => {
+    const pet = petAt('idle')
+    setMood(pet, 'sad', world, seq(0.1))
+    expect(pet.state).toBe('sad')
+    const walker = petAt('idle', 400)
+    setMood(walker, 'sad', world, seq(0.7, 0.99))
+    expect(walker.state).toBe('walk')
+    const x = walker.body.x
+    update(walker, 1, world, seq(0.5))
+    expect(Math.abs(walker.body.x - x)).toBeCloseTo(world.walkSpeed * 0.5)
+  })
+
+  it('un changement d’humeur n’interrompt jamais un drag', () => {
+    const pet = petAt('idle')
+    grab(pet)
+    setMood(pet, 'coding', world, seq(0.5))
+    expect(pet.state).toBe('dragged')
+    release(pet, 0, 0)
+    pet.body.y = floorY(world) - 1
+    run(pet, 1)
+    expect(pet.state).toBe('type') // l'humeur s'applique à l'atterrissage
+  })
+
+  it('happy : réaction courte puis retour à l’humeur', () => {
+    const pet = petAt('type')
+    pet.mood = 'coding'
+    react(pet, 'happy', seq(0.5))
+    expect(pet.state).toBe('happy')
+    expect(animationFor(pet.state)).toBe('happy')
+    run(pet, 2)
+    expect(pet.state).toBe('type')
+  })
+
+  it('panic : court vite pendant 3 s, sans sortir de l’écran', () => {
+    const pet = petAt('idle', 500)
+    react(pet, 'panic', seq(0.9))
+    expect(pet.state).toBe('panic')
+    const x = pet.body.x
+    update(pet, 0.5, world, seq(0.5))
+    expect(Math.abs(pet.body.x - x)).toBeCloseTo(world.walkSpeed * 3 * 0.5)
+    run(pet, 3.1)
+    expect(pet.state).not.toBe('panic')
+    expect(pet.body.x).toBeGreaterThanOrEqual(0)
+    expect(pet.body.x).toBeLessThanOrEqual(maxX(world))
+  })
+
+  it('une réaction est ignorée pendant un drag', () => {
+    const pet = petAt('idle')
+    grab(pet)
+    react(pet, 'panic', seq(0.5))
+    expect(pet.state).toBe('dragged')
   })
 })

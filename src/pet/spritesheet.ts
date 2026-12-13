@@ -21,6 +21,18 @@ export interface SpriteManifest {
 
 export const REQUIRED_ANIMATIONS: readonly AnimationName[] = ['idle', 'walk', 'sit', 'drag', 'fall', 'land']
 
+/**
+ * Animations d'humeur (Phase 3), FACULTATIVES : un pet qui ne les dessine pas utilise celle de
+ * repli. Un pet personnalisé avec les 6 animations de base marche donc toujours.
+ */
+export const OPTIONAL_ANIMATIONS: Readonly<Record<Exclude<AnimationName, (typeof REQUIRED_ANIMATIONS)[number]>, AnimationName>> = {
+  type: 'sit',
+  sleep: 'sit',
+  happy: 'idle',
+  sad: 'sit',
+  panic: 'walk'
+}
+
 /** Seuil d'alpha (0–255) au-dessus duquel un pixel est "le pet" pour le hit-test. */
 const ALPHA_THRESHOLD = 32
 
@@ -41,15 +53,24 @@ export function validateManifest(raw: unknown): SpriteManifest {
   if (!isPosInt(m.frameHeight)) fail('"frameHeight" doit être un entier > 0')
   if (typeof m.animations !== 'object' || m.animations === null) fail('"animations" manquant')
   const anims = m.animations as Record<string, unknown>
-  for (const name of REQUIRED_ANIMATIONS) {
-    const a = anims[name] as Record<string, unknown> | undefined
-    if (!a) fail(`animation "${name}" manquante (requises : ${REQUIRED_ANIMATIONS.join(', ')})`)
-    if (!isNonNegInt(a!.row)) fail(`"${name}.row" doit être un entier >= 0`)
-    if (!isPosInt(a!.frames)) fail(`"${name}.frames" doit être un entier > 0`)
-    if (typeof a!.fps !== 'number' || !(a!.fps > 0)) fail(`"${name}.fps" doit être un nombre > 0`)
-    if (typeof a!.loop !== 'boolean') fail(`"${name}.loop" doit être true ou false`)
+  const check = (name: string): AnimationDef => {
+    const a = anims[name] as Record<string, unknown>
+    if (typeof a !== 'object' || a === null) fail(`"${name}" doit être un objet`)
+    if (!isNonNegInt(a.row)) fail(`"${name}.row" doit être un entier >= 0`)
+    if (!isPosInt(a.frames)) fail(`"${name}.frames" doit être un entier > 0`)
+    if (typeof a.fps !== 'number' || !(a.fps > 0)) fail(`"${name}.fps" doit être un nombre > 0`)
+    if (typeof a.loop !== 'boolean') fail(`"${name}.loop" doit être true ou false`)
+    return { row: a.row as number, frames: a.frames as number, fps: a.fps as number, loop: a.loop as boolean }
   }
-  return raw as SpriteManifest
+  const animations = {} as Record<AnimationName, AnimationDef>
+  for (const name of REQUIRED_ANIMATIONS) {
+    if (!(name in anims)) fail(`animation "${name}" manquante (requises : ${REQUIRED_ANIMATIONS.join(', ')})`)
+    animations[name] = check(name)
+  }
+  for (const [name, fallback] of Object.entries(OPTIONAL_ANIMATIONS) as Array<[AnimationName, AnimationName]>) {
+    animations[name] = name in anims ? check(name) : { ...animations[fallback] }
+  }
+  return { frameWidth: m.frameWidth as number, frameHeight: m.frameHeight as number, animations }
 }
 
 export class SpriteSheet {
@@ -68,7 +89,7 @@ export class SpriteSheet {
     const image = await createImageBitmap(img)
 
     // On vérifie que le PNG est assez grand pour ce que le JSON annonce.
-    for (const name of REQUIRED_ANIMATIONS) {
+    for (const name of Object.keys(manifest.animations) as AnimationName[]) {
       const a = manifest.animations[name]
       if ((a.row + 1) * manifest.frameHeight > image.height || a.frames * manifest.frameWidth > image.width) {
         throw new Error(

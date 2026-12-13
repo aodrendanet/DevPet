@@ -3,6 +3,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { CodeApp } from '@shared/activity'
+import type { AppSettings } from '@shared/ipc'
 import type { TrackingSettings } from '@shared/types'
 import { useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
@@ -15,13 +16,17 @@ const splitPatterns = (text: string): string[] =>
 
 function SettingsApp(): React.JSX.Element {
   const [tracking, setTracking] = useState<TrackingSettings | null>(null)
+  const [settings, setSettings] = useState<AppSettings | null>(null)
   const status = useLiveStatus()
 
   useEffect(() => {
-    void window.devpetApp.getSettings().then((s) => setTracking(s.tracking))
+    void window.devpetApp.getSettings().then((s) => {
+      setTracking(s.tracking)
+      setSettings(s)
+    })
   }, [])
 
-  if (!tracking) return <p className="muted">Loading…</p>
+  if (!tracking || !settings) return <p className="muted">Loading…</p>
 
   /** Applique localement, puis remplace par la version validée par le main. */
   const apply = (next: TrackingSettings): void => {
@@ -111,15 +116,99 @@ function SettingsApp(): React.JSX.Element {
         </div>
       </section>
 
+      <Integrations settings={settings} onChange={setSettings} />
+
       <section className="panel">
         <h2>Privacy</h2>
         <p className="small" style={{ margin: 0 }}>
-          Devpet counts <em>how many</em> keys and clicks you make, never <em>which</em> ones. It never reads window
-          titles, file contents or commit messages. Only durations and counters are saved, on this computer, and
-          nothing is sent anywhere.
+          Devpet counts <em>how many</em> keys and clicks you make, never <em>which</em> ones, and only listens while a
+          code app is in front. It never reads window titles or commit messages; it only opens a new file to count its
+          lines. Only durations and counters are saved, on this computer, and nothing is sent anywhere.
         </p>
       </section>
     </>
+  )
+}
+
+function Integrations(props: { settings: AppSettings; onChange(s: AppSettings): void }): React.JSX.Element {
+  const { integrations: integ, integrationsError } = props.settings
+  const [port, setPort] = useState(String(integ.port))
+  useEffect(() => setPort(String(integ.port)), [integ.port])
+  const update = (patch: Partial<{ localServer: boolean; port: number }>): void =>
+    void window.devpetApp
+      .setIntegrations({ localServer: integ.localServer, port: integ.port, ...patch })
+      .then(props.onChange)
+
+  const base = `http://127.0.0.1:${integ.port}`
+  const notify = `curl.exe -s -X POST -H "X-Devpet-Token: ${integ.token}" ${base}/event/build-failed`
+  return (
+    <section className="panel">
+      <h2>Integrations</h2>
+      <div className="row">
+        <input
+          type="checkbox"
+          id="local-server"
+          checked={integ.localServer}
+          onChange={(e) => update({ localServer: e.target.checked })}
+        />
+        <label htmlFor="local-server" className="grow">
+          Local server on 127.0.0.1 (build notifications)
+        </label>
+        <label htmlFor="port" className="muted small">
+          Port
+        </label>
+        <input
+          id="port"
+          type="number"
+          min={1024}
+          max={65535}
+          style={{ width: 84 }}
+          value={port}
+          onChange={(e) => setPort(e.target.value)}
+          onBlur={() => Number(port) !== integ.port && update({ port: Number(port) })}
+        />
+      </div>
+      {integrationsError && <p className="warn small">{integrationsError}</p>}
+      {integ.localServer && !integrationsError && (
+        <>
+          <p className="small" style={{ marginBottom: 6 }}>
+            Make your pet panic when a build fails: append this to your build command (only this computer can reach
+            it, and it needs the secret token).
+          </p>
+          <CopyLine text={`npm run build || ${notify}`} />
+          <p className="muted small" style={{ margin: '6px 0' }}>
+            Or call it from any build script; <code>/event/build-passed</code> makes the pet happy.
+          </p>
+          <div className="row">
+            <button
+              onClick={() => void window.devpetApp.regenerateToken().then(props.onChange)}
+              title="The old token stops working"
+            >
+              Regenerate token
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function CopyLine({ text }: { text: string }): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="row">
+      <input type="text" readOnly className="grow" value={text} onFocus={(e) => e.currentTarget.select()} aria-label="Command" />
+      <button
+        onClick={() =>
+          void navigator.clipboard.writeText(text).then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          })
+        }
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
   )
 }
 

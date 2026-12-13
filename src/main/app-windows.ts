@@ -32,6 +32,8 @@ export function openAppWindow(page: AppPage): void {
     webPreferences: { ...secureWebPreferences, preload: preloadPath('app') }
   })
   lockNavigation(win)
+  // Pas de barre de menus Electron (File/Edit/View…) : inutile ici. Copier/coller reste natif.
+  win.setMenu(null)
   // Erreurs de la page recopiées dans la console du main (utile en dev, sans DevTools).
   win.webContents.on('console-message', (e) => {
     if (e.level === 'error' || e.level === 'warning') console.log(`[${page}:${e.level}] ${e.message}`)

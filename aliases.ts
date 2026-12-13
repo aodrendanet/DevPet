@@ -8,5 +8,6 @@ export const alias = {
   '@pet': resolve(import.meta.dirname, 'src/pet'),
   '@storage': resolve(import.meta.dirname, 'src/storage'),
   '@tracker': resolve(import.meta.dirname, 'src/tracker'),
+  '@game': resolve(import.meta.dirname, 'src/game'),
   '@assets': resolve(import.meta.dirname, 'assets')
 }

@@ -2,8 +2,9 @@
 import { BrowserWindow, app, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import type { LiveStatus } from '@shared/activity'
+import { formatDuration } from '@shared/format'
 import { APP_IPC, type AppSettings, IPC, type OverlayInitialState } from '@shared/ipc'
-import { type AppConfig, normalizeConfig, normalizeTracking } from '@storage/config'
+import { type AppConfig, normalizeConfig, normalizeIntegrations, normalizeTracking } from '@storage/config'
 import { JsonStore } from '@storage/json-store'
 import { normalizeActivity } from '@tracker/activity-log'
 import { type ForegroundSource, createForegroundSource } from '@tracker/foreground'
@@ -13,8 +14,9 @@ import { ProjectWatcher } from '@tracker/project-watcher'
 import { Tracker } from '@tracker/tracker'
 import trayIconPath from '../../resources/tray/icon.png?asset'
 import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsWindow } from './app-windows'
-import { formatDuration } from '@shared/format'
+import { Integrations, newToken } from './integrations'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
+import { MoodController } from './pet-mood'
 import { type AppTray, createTray } from './tray'
 
 // Références au niveau du module : sans elles, le ramasse-miettes pourrait détruire le tray
@@ -22,6 +24,7 @@ import { type AppTray, createTray } from './tray'
 let tray: AppTray | null = null
 let overlay: OverlayWindow | null = null
 let tracker: Tracker | null = null
+let integrations: Integrations | null = null
 
 // Un seul Devpet à la fois : une 2e instance se contente de réafficher le pet de la 1re.
 if (!app.requestSingleInstanceLock()) {
@@ -48,6 +51,8 @@ async function bootstrap(): Promise<void> {
     configStore.save(config)
     tray?.refresh()
   }
+  // Premier lancement : un secret aléatoire pour le serveur local (jamais partagé, régénérable).
+  if (!config.integrations.token) updateConfig({ integrations: { ...config.integrations, token: newToken() } })
 
   // ─── Tracker ───────────────────────────────────────────────────────────────────────────────
   let foreground: ForegroundSource | null = null
@@ -75,6 +80,18 @@ async function bootstrap(): Promise<void> {
   powerMonitor.on('suspend', () => trk.suspend())
   powerMonitor.on('lock-screen', () => trk.suspend())
 
+  // ─── Humeur du pet ─────────────────────────────────────────────────────────────────────────
+  const mood = new MoodController(
+    trk,
+    { mood: (m) => overlay?.send(IPC.mood, m), react: (r) => overlay?.send(IPC.react, r) },
+    () => powerMonitor.getSystemIdleTime()
+  )
+
+  // ─── Serveur local (build raté → panique ; Phase 5 : overlay OBS) ─────────────────────────
+  const integ = new Integrations((event) => mood.react(event === 'build-failed' ? 'panic' : 'happy'))
+  integrations = integ
+  await integ.apply(config.integrations)
+
   let lastTooltipAt = 0
   trk.onStatus((status: LiveStatus) => {
     // Les fenêtres stats/réglages ouvertes reçoivent l'état chaque seconde ; fermées : rien.
@@ -87,10 +104,26 @@ async function bootstrap(): Promise<void> {
   })
 
   // ─── IPC des fenêtres app ──────────────────────────────────────────────────────────────────
-  ipcMain.handle(
-    APP_IPC.getSettings,
-    (): AppSettings => ({ tracking: config.tracking, trackingPaused: config.trackingPaused })
-  )
+  const appSettings = (): AppSettings => ({
+    tracking: config.tracking,
+    trackingPaused: config.trackingPaused,
+    integrations: config.integrations,
+    integrationsError: integ.error
+  })
+  ipcMain.handle(APP_IPC.getSettings, appSettings)
+  ipcMain.handle(APP_IPC.setIntegrations, async (_e, raw: unknown) => {
+    // Le jeton ne se change pas depuis la page (seulement régénéré par le main).
+    const next = normalizeIntegrations({ ...(raw as object), token: config.integrations.token })
+    updateConfig({ integrations: next })
+    await integ.apply(next)
+    return appSettings()
+  })
+  ipcMain.handle(APP_IPC.regenerateToken, async () => {
+    const next = { ...config.integrations, token: newToken() }
+    updateConfig({ integrations: next })
+    await integ.apply(next)
+    return appSettings()
+  })
   ipcMain.handle(APP_IPC.setTracking, (_e, raw: unknown) => {
     // Tout ce qui vient d'une page est revalidé ici, comme si on le lisait sur le disque.
     const tracking = normalizeTracking(raw)
@@ -109,7 +142,12 @@ async function bootstrap(): Promise<void> {
   // ─── Pet & tray ────────────────────────────────────────────────────────────────────────────
   ipcMain.handle(
     IPC.getInitialState,
-    (): OverlayInitialState => ({ pet: config.pet, visible: config.petVisible, workArea: currentWorkArea() })
+    (): OverlayInitialState => ({
+      pet: config.pet,
+      visible: config.petVisible,
+      workArea: currentWorkArea(),
+      mood: mood.current
+    })
   )
 
   overlay = new OverlayWindow()
@@ -148,6 +186,7 @@ async function bootstrap(): Promise<void> {
   // Écritures synchrones : au moment de quitter, une écriture asynchrone pourrait ne jamais finir.
   // tracker.stop() arrête aussi le hook clavier (sinon le process peut ne pas se terminer).
   app.on('before-quit', () => {
+    void integrations?.stop()
     tracker?.stop()
     activityStore.flushSync()
     configStore.flushSync()

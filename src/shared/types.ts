@@ -19,6 +19,17 @@ export interface TrackingSettings {
   idleTimeoutMinutes: number
 }
 
+/**
+ * Intégrations locales : un petit serveur HTTP sur 127.0.0.1 (désactivé par défaut) pour
+ * signaler un build raté au pet (Phase 3) et servir l'overlay OBS (Phase 5).
+ */
+export interface IntegrationSettings {
+  localServer: boolean
+  port: number
+  /** Secret exigé par chaque requête (généré au premier lancement). */
+  token: string
+}
+
 /** Rectangle en coordonnées écran, en DIP (pixels "logiques", ceux d'Electron et du CSS). */
 export interface Rect {
   x: number
