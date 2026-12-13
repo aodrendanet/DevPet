@@ -1,6 +1,6 @@
 # Devpet
 
-Un compagnon de bureau qui vit au-dessus de la barre des tâches et (bientôt) récompense le vrai temps de code.
+Un compagnon de bureau qui vit au-dessus de la barre des tâches et récompense le vrai temps de code.
 
 ## Lancer
 
@@ -16,7 +16,8 @@ Prérequis : Node ≥ 22.12 (exigé par l'installeur d'Electron).
 
 Debug de la fenêtre du pet : `DEVPET_DEVTOOLS=1 npm run dev` ouvre ses DevTools dans une fenêtre séparée
 (la fenêtre du pet ne prend jamais le focus, donc pas de Ctrl+Shift+I). Les erreurs du renderer
-sont aussi relayées dans le terminal.
+sont aussi relayées dans le terminal. `DEVPET_OPEN=stats,settings npm run dev` ouvre directement
+ces fenêtres au démarrage.
 
 ## Comment le pet vit sur le bureau
 
@@ -28,6 +29,43 @@ Pourquoi pas un calque plein écran ? Mesuré sous Windows : une fenêtre transp
 en entier à chaque frame. En plein écran (2560×1600), le pet qui marche coûtait ~26 % d'un cœur ;
 avec la petite fenêtre et une marche par pas à 12 fps, ~2–3 % en mouvement et ~1–2 % au repos
 (au repos, c'est l'animation de respiration qui coûte : plus son `fps` est bas, moins ça consomme).
+
+## Ce qui est compté (tracking)
+
+Le menu du tray donne accès à **Settings…** (apps de code, dossiers de projet, délai d'inactivité)
+et à **Open stats…** (la journée en direct).
+
+**Temps de code.** Une seconde compte si une **app de code est au premier plan** (détectée par nom
+d'exécutable, liste modifiable) **et** si tu as tapé ou cliqué dedans depuis moins de 2 min
+(réglable). Sinon le temps s'arrête tout seul. La journée de code commence à **4 h** : une nuit
+jusqu'à 2 h compte pour la veille.
+
+**Progrès réel**, dans les dossiers de projet que tu ajoutes :
+- **sauvegardes** de fichiers de code, si un éditeur était au premier plan dans la dernière minute,
+  avec au plus une sauvegarde par fichier toutes les 10 s ;
+- **lignes** ajoutées ou supprimées (`git diff --numstat HEAD` et nouveaux fichiers). Le travail
+  fait avant le lancement de Devpet ne compte pas ;
+- **tes commits** (filtrés par le `user.email` du dépôt, merges exclus), comptés une seule fois.
+
+**Points de progrès** (base des récompenses) : 1/min de code, 2 par sauvegarde, 0,2 par ligne,
+15 par commit. Chaque source a un **plafond horaire** (temps 60, sauvegardes 30, lignes 100,
+commits 60), et il y a un plafond global de 200 points par heure. Le progrès réel peut donc
+rapporter plus que le temps passé, mais aucune source ne peut être exploitée en boucle.
+
+**Anti-triche** :
+- une touche **maintenue** (auto-répétition) ne compte pas comme activité ;
+- un rythme **trop régulier** (autoclicker, macro) ne compte pas ;
+- au réveil de veille, on ne crédite pas les heures écoulées ;
+- les frappes hors app de code ne comptent pas.
+
+**Vie privée.** Devpet compte *combien* de frappes et de clics, jamais *lesquels*. Il ne lit ni les
+titres de fenêtres, ni les messages de commit. Le contenu d'un fichier n'est lu que pour compter
+les lignes d'un fichier nouveau. Il ne stocke que des durées et des compteurs
+(`%APPDATA%\devpet\activity.json`) et n'envoie rien nulle part. Le hook clavier/souris ne tourne
+que quand une app de code est au premier plan ; il est arrêté en pause.
+
+**Coût CPU** (mesuré) : chaque collecteur seul coûte ~0 % au repos. Le hook coûte ~1 % d'un cœur
+seulement quand la souris bouge en continu dans une app de code.
 
 ## Remplacer le pet
 
@@ -63,9 +101,15 @@ Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 | Clé | Défaut | Rôle |
 |---|---|---|
 | `petVisible` | `true` | pet affiché |
-| `trackingPaused` | `false` | pause du tracking (Phase 2) |
+| `trackingPaused` | `false` | pause du tracking (menu du tray) |
 | `pet.scale` | `3` | taille du pixel art (1–8, entier) |
 | `pet.walkSpeed` | `40` | vitesse de marche (px/s, 5–300) |
+| `tracking.apps` | VS Code, Cursor, Visual Studio, Rider, Godot, GameMaker, Unity, terminaux | apps de code : `{ id, name, processes: ["code.exe", "godot*.exe"], enabled }` |
+| `tracking.folders` | `[]` | dossiers de projet suivis |
+| `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
+
+Tout se règle aussi depuis **Settings…** dans le tray. Une valeur invalide dans le fichier est
+remplacée par sa valeur par défaut, sans casser le reste.
 
 ## Structure
 
@@ -73,10 +117,10 @@ Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 src/
   main/      process Electron : fenêtres, tray, cycle de vie
   preload/   pont IPC sécurisé (contextIsolation + sandbox)
-  renderer/  pages : overlay (le pet), stats
+  renderer/  pages : overlay (le pet, TypeScript pur), stats et settings (React)
   pet/       logique pure (états, physique, animation, hit-test) + rendu canvas
   storage/   config + JSON atomique
   shared/    types et canaux IPC communs main/renderer
-  tracker/   Phase 2 — détection d'activité
+  tracker/   détection d'activité : règles pures (testées) + collecteurs système
   game/      Phase 4 — monnaie, XP, succès, boutique
 ```

@@ -26,6 +26,9 @@
       ],
       "@storage/*": [
         "./src/storage/*"
+      ],
+      "@tracker/*": [
+        "./src/tracker/*"
       ]
     },
     "allowImportingTsExtensions": true,
@@ -39,7 +42,8 @@
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/storage/**/*.ts",
-    "src/shared/**/*.ts"
+    "src/shared/**/*.ts",
+    "src/tracker/**/*.ts"
   ],
   "exclude": [
     "src/**/*.test.ts"

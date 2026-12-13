@@ -9,6 +9,16 @@ export interface PetSettings {
   walkSpeed: number
 }
 
+/** Réglages du tracking (écran Settings). */
+export interface TrackingSettings {
+  /** Apps considérées comme "du code". */
+  apps: import('./activity').CodeApp[]
+  /** Dossiers de projet surveillés (sauvegardes, lignes, commits). */
+  folders: string[]
+  /** Délai sans frappe/clic après lequel la session passe en pause automatique. */
+  idleTimeoutMinutes: number
+}
+
 /** Rectangle en coordonnées écran, en DIP (pixels "logiques", ceux d'Electron et du CSS). */
 export interface Rect {
   x: number

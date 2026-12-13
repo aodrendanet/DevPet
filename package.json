@@ -17,6 +17,9 @@
   "devDependencies": {
     "@types/node": "^24.19.5",
     "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
     "electron-vite": "^6.0.0",
     "pngjs": "^7.0.0",
@@ -24,5 +27,12 @@
     "typescript": "~5.9.3",
     "vite": "^8.4.2",
     "vitest": "^4.1.12"
+  },
+  "dependencies": {
+    "koffi": "^2.16.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "simple-git": "^4.3.0",
+    "uiohook-napi": "^1.5.5"
   }
 }

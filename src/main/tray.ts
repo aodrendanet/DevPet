@@ -9,11 +9,14 @@ export interface TrayActions {
   isTrackingPaused(): boolean
   setTrackingPaused(paused: boolean): void
   openStats(): void
+  openSettings(): void
   quit(): void
 }
 
 export interface AppTray {
   refresh(): void
+  /** Texte au survol de l'icône (ex. "Devpet — 1h 12m coded today"). */
+  setTooltip(text: string): void
   destroy(): void
 }
 
@@ -33,6 +36,7 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
           click: (item) => actions.setTrackingPaused(item.checked)
         },
         { label: 'Open stats…', click: () => actions.openStats() },
+        { label: 'Settings…', click: () => actions.openSettings() },
         { type: 'separator' },
         { label: 'Quit Devpet', click: () => actions.quit() }
       ])
@@ -43,5 +47,12 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
   tray.on('click', () => tray.popUpContextMenu())
   refresh()
 
-  return { refresh, destroy: () => tray.destroy() }
+  let tooltip = ''
+  const setTooltip = (text: string): void => {
+    if (text === tooltip) return
+    tooltip = text
+    tray.setToolTip(text)
+  }
+
+  return { refresh, setTooltip, destroy: () => tray.destroy() }
 }

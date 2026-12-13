@@ -1,18 +1,27 @@
 // Point d'entrée du process main : démarrage, état de l'app, cycle de vie.
-import { app, ipcMain } from 'electron'
+import { BrowserWindow, app, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
-import { IPC, type OverlayInitialState } from '@shared/ipc'
-import { type AppConfig, normalizeConfig } from '@storage/config'
+import type { LiveStatus } from '@shared/activity'
+import { APP_IPC, type AppSettings, IPC, type OverlayInitialState } from '@shared/ipc'
+import { type AppConfig, normalizeConfig, normalizeTracking } from '@storage/config'
 import { JsonStore } from '@storage/json-store'
+import { normalizeActivity } from '@tracker/activity-log'
+import { type ForegroundSource, createForegroundSource } from '@tracker/foreground'
+import { GitRepo } from '@tracker/git-stats'
+import { InputMonitor } from '@tracker/input-monitor'
+import { ProjectWatcher } from '@tracker/project-watcher'
+import { Tracker } from '@tracker/tracker'
 import trayIconPath from '../../resources/tray/icon.png?asset'
+import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsWindow } from './app-windows'
+import { formatDuration } from '@shared/format'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
-import { openStatsWindow } from './stats-window'
 import { type AppTray, createTray } from './tray'
 
 // Références au niveau du module : sans elles, le ramasse-miettes pourrait détruire le tray
 // (l'icône disparaîtrait au bout de quelques minutes).
 let tray: AppTray | null = null
 let overlay: OverlayWindow | null = null
+let tracker: Tracker | null = null
 
 // Un seul Devpet à la fois : une 2e instance se contente de réafficher le pet de la 1re.
 if (!app.requestSingleInstanceLock()) {
@@ -26,16 +35,78 @@ async function bootstrap(): Promise<void> {
   app.setAppUserModelId('dev.devpet.app')
   await app.whenReady()
 
-  const store = new JsonStore(join(app.getPath('userData'), 'config.json'), normalizeConfig)
-  let config: AppConfig = await store.load()
+  const userData = app.getPath('userData')
+  const configStore = new JsonStore(join(userData, 'config.json'), normalizeConfig)
+  // Activité : écrite au plus toutes les 30 s par le tracker, regroupée encore 2 s ici.
+  const activityStore = new JsonStore(join(userData, 'activity.json'), normalizeActivity, 2_000)
+  let config: AppConfig = await configStore.load()
+  const activity = await activityStore.load()
 
   /** Seule façon de modifier la config : on sauvegarde et on rafraîchit le menu à chaque fois. */
   const updateConfig = (patch: Partial<AppConfig>): void => {
     config = { ...config, ...patch }
-    store.save(config)
+    configStore.save(config)
     tray?.refresh()
   }
 
+  // ─── Tracker ───────────────────────────────────────────────────────────────────────────────
+  let foreground: ForegroundSource | null = null
+  let foregroundError: string | undefined
+  try {
+    foreground = createForegroundSource()
+  } catch (err) {
+    foregroundError = `Active-window detection unavailable: ${err instanceof Error ? err.message : String(err)}`
+  }
+  const trk = new Tracker(
+    {
+      foreground,
+      foregroundError,
+      createInputMonitor: (onEvent) => new InputMonitor(onEvent),
+      createWatcher: (onFile, onError) => new ProjectWatcher(onFile, onError),
+      openRepo: (folder) => GitRepo.open(folder),
+      save: (data) => activityStore.save(data)
+    },
+    activity
+  )
+  tracker = trk
+  trk.start(config.tracking, config.trackingPaused)
+
+  // Veille, verrouillage : il faudra retaper pour que le temps reparte.
+  powerMonitor.on('suspend', () => trk.suspend())
+  powerMonitor.on('lock-screen', () => trk.suspend())
+
+  let lastTooltipAt = 0
+  trk.onStatus((status: LiveStatus) => {
+    // Les fenêtres stats/réglages ouvertes reçoivent l'état chaque seconde ; fermées : rien.
+    if (hasOpenAppWindow()) broadcastToAppWindows(APP_IPC.status, status)
+    const now = Date.now()
+    if (now - lastTooltipAt >= 15_000) {
+      lastTooltipAt = now
+      tray?.setTooltip(tooltipFor(status))
+    }
+  })
+
+  // ─── IPC des fenêtres app ──────────────────────────────────────────────────────────────────
+  ipcMain.handle(
+    APP_IPC.getSettings,
+    (): AppSettings => ({ tracking: config.tracking, trackingPaused: config.trackingPaused })
+  )
+  ipcMain.handle(APP_IPC.setTracking, (_e, raw: unknown) => {
+    // Tout ce qui vient d'une page est revalidé ici, comme si on le lisait sur le disque.
+    const tracking = normalizeTracking(raw)
+    updateConfig({ tracking })
+    trk.configure(tracking)
+    return tracking
+  })
+  ipcMain.handle(APP_IPC.pickFolder, async (e) => {
+    const parent = BrowserWindow.fromWebContents(e.sender)
+    const options = { title: 'Choose a project folder', properties: ['openDirectory' as const] }
+    const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle(APP_IPC.getStatus, () => trk.status())
+
+  // ─── Pet & tray ────────────────────────────────────────────────────────────────────────────
   ipcMain.handle(
     IPC.getInitialState,
     (): OverlayInitialState => ({ pet: config.pet, visible: config.petVisible, workArea: currentWorkArea() })
@@ -56,16 +127,38 @@ async function bootstrap(): Promise<void> {
     isPetVisible: () => config.petVisible,
     setPetVisible,
     isTrackingPaused: () => config.trackingPaused,
-    // Phase 1 : simple mémorisation. Le tracker (Phase 2) lira ce drapeau.
-    setTrackingPaused: (paused) => updateConfig({ trackingPaused: paused }),
+    setTrackingPaused: (paused) => {
+      updateConfig({ trackingPaused: paused })
+      trk.setPaused(paused)
+    },
     openStats: openStatsWindow,
+    openSettings: openSettingsWindow,
     quit: () => app.quit()
   })
+  tray.setTooltip(tooltipFor(trk.status()))
 
   app.on('second-instance', () => setPetVisible(true))
 
-  // Écriture synchrone : au moment de quitter, une écriture asynchrone pourrait ne jamais finir.
-  app.on('before-quit', () => store.flushSync())
+  // Dev : DEVPET_OPEN=stats,settings ouvre ces fenêtres au démarrage (sans passer par le tray).
+  for (const page of (process.env['DEVPET_OPEN'] ?? '').split(',')) {
+    if (page === 'stats') openStatsWindow()
+    if (page === 'settings') openSettingsWindow()
+  }
+
+  // Écritures synchrones : au moment de quitter, une écriture asynchrone pourrait ne jamais finir.
+  // tracker.stop() arrête aussi le hook clavier (sinon le process peut ne pas se terminer).
+  app.on('before-quit', () => {
+    tracker?.stop()
+    activityStore.flushSync()
+    configStore.flushSync()
+  })
+}
+
+function tooltipFor(s: LiveStatus): string {
+  const today = `${formatDuration(s.today.activeSeconds)} coded today`
+  if (s.state === 'paused') return `Devpet — tracking paused · ${today}`
+  if (s.state === 'coding') return `Devpet — coding in ${s.appName ?? 'editor'} · ${today}`
+  return `Devpet — ${today}`
 }
 
 // App de tray : fermer la fenêtre de stats ne doit PAS quitter l'app (comportement par défaut

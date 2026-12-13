@@ -9,9 +9,10 @@
       "@shared/*": ["./src/shared/*"],
       "@pet/*": ["./src/pet/*"],
       "@storage/*": ["./src/storage/*"],
+      "@tracker/*": ["./src/tracker/*"],
       "@assets/*": ["./assets/*"]
     }
   },
-  "include": ["src/**/*.test.ts", "src/pet/**/*.ts", "src/storage/**/*.ts", "src/shared/**/*.ts"],
+  "include": ["src/**/*.test.ts", "src/pet/**/*.ts", "src/storage/**/*.ts", "src/shared/**/*.ts", "src/tracker/**/*.ts"],
   "exclude": []
 }

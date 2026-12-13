@@ -4,28 +4,37 @@
 // (potentiellement corrompu, d'une ancienne version, ou édité à la main) et renvoie TOUJOURS
 // une config complète et valide. Un champ invalide est remplacé par sa valeur par défaut,
 // sans faire échouer le reste.
-import type { PetSettings } from '@shared/types'
+import type { CodeApp } from '@shared/activity'
+import type { PetSettings, TrackingSettings } from '@shared/types'
+import { DEFAULT_CODE_APPS } from '@tracker/app-matcher'
 
 export interface AppConfig {
   /** Version du schéma, pour de futures migrations. */
   version: 1
   petVisible: boolean
-  /** Pause du tracking (sans effet avant la Phase 2, mais déjà mémorisée). */
+  /** Pause du tracking (menu du tray). */
   trackingPaused: boolean
   pet: PetSettings
+  tracking: TrackingSettings
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   version: 1,
   petVisible: true,
   trackingPaused: false,
-  pet: Object.freeze({ scale: 3, walkSpeed: 40 })
-})
+  pet: Object.freeze({ scale: 3, walkSpeed: 40 }),
+  tracking: Object.freeze({
+    apps: DEFAULT_CODE_APPS.map((a) => ({ ...a, processes: [...a.processes] })),
+    folders: [] as string[],
+    idleTimeoutMinutes: 2
+  })
+}) as Readonly<AppConfig>
 
-/** Bornes des réglages numériques : on évite un pet de 0 px ou qui traverse l'écran en 1 frame. */
+/** Bornes des réglages numériques. */
 export const LIMITS = {
   scale: { min: 1, max: 8 },
-  walkSpeed: { min: 5, max: 300 }
+  walkSpeed: { min: 5, max: 300 },
+  idleTimeoutMinutes: { min: 1, max: 30 }
 } as const
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,6 +50,36 @@ function num(value: unknown, fallback: number, min: number, max: number): number
   return Math.min(max, Math.max(min, value))
 }
 
+const nonEmptyString = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
+
+/** Une app mal formée est ignorée (les autres sont gardées). */
+function normalizeApp(raw: unknown): CodeApp | null {
+  if (!isRecord(raw) || !nonEmptyString(raw.id) || !Array.isArray(raw.processes)) return null
+  const processes = raw.processes.filter(nonEmptyString).map((p) => p.trim())
+  if (processes.length === 0) return null
+  return {
+    id: raw.id.trim(),
+    name: nonEmptyString(raw.name) ? raw.name.trim() : raw.id.trim(),
+    processes,
+    enabled: bool(raw.enabled, true)
+  }
+}
+
+export function normalizeTracking(raw: unknown): TrackingSettings {
+  const src = isRecord(raw) ? raw : {}
+  const defaults = DEFAULT_CONFIG.tracking
+  let apps = defaults.apps.map((a) => ({ ...a, processes: [...a.processes] }))
+  if (Array.isArray(src.apps)) {
+    const seen = new Set<string>()
+    apps = src.apps
+      .map(normalizeApp)
+      .filter((a): a is CodeApp => a !== null && !seen.has(a.id) && (seen.add(a.id), true))
+  }
+  const folders = Array.isArray(src.folders) ? [...new Set(src.folders.filter(nonEmptyString))] : []
+  const { min, max } = LIMITS.idleTimeoutMinutes
+  return { apps, folders, idleTimeoutMinutes: num(src.idleTimeoutMinutes, defaults.idleTimeoutMinutes, min, max) }
+}
+
 export function normalizeConfig(raw: unknown): AppConfig {
   const src = isRecord(raw) ? raw : {}
   const pet = isRecord(src.pet) ? src.pet : {}
@@ -52,6 +91,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
       // L'échelle du pixel art doit être entière, sinon les pixels deviennent flous/irréguliers.
       scale: Math.round(num(pet.scale, DEFAULT_CONFIG.pet.scale, LIMITS.scale.min, LIMITS.scale.max)),
       walkSpeed: num(pet.walkSpeed, DEFAULT_CONFIG.pet.walkSpeed, LIMITS.walkSpeed.min, LIMITS.walkSpeed.max)
-    }
+    },
+    tracking: normalizeTracking(src.tracking)
   }
 }

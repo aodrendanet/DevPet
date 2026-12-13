@@ -9,6 +9,7 @@
       "DOM.Iterable"
     ],
     "module": "ESNext",
+    "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "types": [
       "vite/client"
@@ -34,6 +35,7 @@
   },
   "include": [
     "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
     "src/pet/**/*.ts",
     "src/shared/**/*.ts",
     "assets/**/*.json"

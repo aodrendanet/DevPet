@@ -2,7 +2,7 @@
 import { type BrowserWindow, type WebPreferences } from 'electron'
 import { join } from 'node:path'
 
-export type PageName = 'overlay' | 'stats'
+export type PageName = 'overlay' | 'stats' | 'settings'
 
 /**
  * En dev, electron-vite sert le renderer via un serveur Vite (rechargement à chaud) et nous

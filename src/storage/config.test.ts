@@ -10,7 +10,13 @@ describe('normalizeConfig', () => {
 
   it('conserve les valeurs valides', () => {
     const cfg = normalizeConfig({ petVisible: false, trackingPaused: true, pet: { scale: 4, walkSpeed: 60 } })
-    expect(cfg).toEqual({ version: 1, petVisible: false, trackingPaused: true, pet: { scale: 4, walkSpeed: 60 } })
+    expect(cfg).toEqual({
+      version: 1,
+      petVisible: false,
+      trackingPaused: true,
+      pet: { scale: 4, walkSpeed: 60 },
+      tracking: DEFAULT_CONFIG.tracking
+    })
   })
 
   it('remplace champ par champ ce qui a un mauvais type, sans toucher au reste', () => {
@@ -31,5 +37,41 @@ describe('normalizeConfig', () => {
 
   it('ignore les champs inconnus', () => {
     expect(normalizeConfig({ hacked: true })).not.toHaveProperty('hacked')
+  })
+})
+
+describe('normalizeConfig — tracking', () => {
+  it('fournit la liste d’apps par défaut et aucun dossier', () => {
+    const cfg = normalizeConfig(undefined)
+    expect(cfg.tracking.apps.map((a) => a.id)).toContain('vscode')
+    expect(cfg.tracking.folders).toEqual([])
+    expect(cfg.tracking.idleTimeoutMinutes).toBe(2)
+  })
+
+  it('les défauts ne sont pas partagés entre deux configs (pas de mutation croisée)', () => {
+    const a = normalizeConfig(undefined)
+    a.tracking.apps[0].processes.push('evil.exe')
+    expect(normalizeConfig(undefined).tracking.apps[0].processes).not.toContain('evil.exe')
+  })
+
+  it('garde les apps valides, ignore les mal formées et les doublons', () => {
+    const cfg = normalizeConfig({
+      tracking: {
+        apps: [
+          { id: 'mine', name: 'Mon IDE', processes: ['myide.exe', '', 42], enabled: false },
+          { id: 'mine', name: 'Doublon', processes: ['x.exe'] },
+          { id: '', processes: ['y.exe'] },
+          { id: 'noproc', processes: [] },
+          'texte'
+        ]
+      }
+    })
+    expect(cfg.tracking.apps).toEqual([{ id: 'mine', name: 'Mon IDE', processes: ['myide.exe'], enabled: false }])
+  })
+
+  it('dédoublonne les dossiers et borne le délai d’inactivité', () => {
+    const cfg = normalizeConfig({ tracking: { folders: ['C:/a', 'C:/a', '', 3], idleTimeoutMinutes: 999 } })
+    expect(cfg.tracking.folders).toEqual(['C:/a'])
+    expect(cfg.tracking.idleTimeoutMinutes).toBe(LIMITS.idleTimeoutMinutes.max)
   })
 })
