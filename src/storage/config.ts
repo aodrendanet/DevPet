@@ -17,6 +17,8 @@ export interface AppConfig {
   pet: PetSettings
   tracking: TrackingSettings
   integrations: IntegrationSettings
+  /** Notifications Windows : succès, évolutions, niveaux. */
+  notifications: boolean
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -30,7 +32,8 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
     idleTimeoutMinutes: 2
   }),
   // Le jeton vide est remplacé par un secret aléatoire au démarrage (main/index.ts).
-  integrations: Object.freeze({ localServer: false, port: 47823, token: '' })
+  integrations: Object.freeze({ localServer: false, port: 47823, token: '' }),
+  notifications: true
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -109,6 +112,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
       walkSpeed: num(pet.walkSpeed, DEFAULT_CONFIG.pet.walkSpeed, LIMITS.walkSpeed.min, LIMITS.walkSpeed.max)
     },
     tracking: normalizeTracking(src.tracking),
-    integrations: normalizeIntegrations(src.integrations)
+    integrations: normalizeIntegrations(src.integrations),
+    notifications: bool(src.notifications, DEFAULT_CONFIG.notifications)
   }
 }

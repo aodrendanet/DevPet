@@ -1,6 +1,7 @@
 // Contrat IPC entre main et renderer : noms de canaux + forme de l'API exposée par le preload.
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
-import type { LiveStatus } from './activity'
+import type { DayStats, LiveStatus } from './activity'
+import type { GameView, PetAppearance } from './game'
 import type { PetMood, PetReaction } from './mood'
 import type { IntegrationSettings, PetSettings, Rect, TrackingSettings } from './types'
 
@@ -18,7 +19,9 @@ export const IPC = {
   /** main → renderer : nouvelle humeur (envoyée seulement quand elle change). */
   mood: 'overlay:mood',
   /** main → renderer : réaction ponctuelle (joie, panique). */
-  react: 'overlay:react'
+  react: 'overlay:react',
+  /** main → renderer : stade d'évolution + cosmétiques portés. */
+  appearance: 'overlay:appearance'
 } as const
 
 export interface OverlayInitialState {
@@ -27,6 +30,7 @@ export interface OverlayInitialState {
   /** Zone où le pet peut vivre : l'écran principal moins la barre des tâches. */
   workArea: Rect
   mood: PetMood
+  appearance: PetAppearance
 }
 
 /** API exposée dans `window.devpet` par le preload de l'overlay. */
@@ -39,6 +43,7 @@ export interface DevpetOverlayApi {
   onWorkArea(callback: (workArea: Rect) => void): () => void
   onMood(callback: (mood: PetMood) => void): () => void
   onReact(callback: (reaction: PetReaction) => void): () => void
+  onAppearance(callback: (appearance: PetAppearance) => void): () => void
 }
 
 // ─── Fenêtres "app" (réglages, stats) ────────────────────────────────────────────────────────
@@ -57,8 +62,22 @@ export const APP_IPC = {
   /** invoke : état en direct du tracker. */
   getStatus: 'app:get-status',
   /** main → renderer : état en direct, une fois par seconde tant que la fenêtre est ouverte. */
-  status: 'app:status'
+  status: 'app:status',
+  /** invoke : état de la partie (pièces, niveau, boutique, succès…). */
+  getGame: 'app:get-game',
+  /** main → renderer : la partie a changé. */
+  game: 'app:game',
+  /** invoke : acheter un objet de la boutique. */
+  buy: 'app:buy',
+  /** invoke : équiper / retirer un cosmétique. */
+  equip: 'app:equip',
+  /** invoke : historique des N derniers jours (fenêtre de stats : semaine, récap). */
+  getHistory: 'app:get-history',
+  /** invoke : réglages divers (notifications). */
+  setNotifications: 'app:set-notifications'
 } as const
+
+export type Slot = 'head' | 'face' | 'neck'
 
 export interface AppSettings {
   tracking: TrackingSettings
@@ -66,6 +85,8 @@ export interface AppSettings {
   integrations: IntegrationSettings
   /** Le serveur local n'a pas pu démarrer (port pris…). */
   integrationsError: string | null
+  /** Notifications Windows (succès, évolutions, niveaux). */
+  notifications: boolean
 }
 
 /** API exposée dans `window.devpetApp` par le preload des fenêtres réglages/stats. */
@@ -77,4 +98,11 @@ export interface DevpetAppApi {
   pickFolder(): Promise<string | null>
   getStatus(): Promise<LiveStatus>
   onStatus(callback: (status: LiveStatus) => void): () => void
+  getGame(): Promise<GameView>
+  onGame(callback: (game: GameView) => void): () => void
+  buy(itemId: string): Promise<{ ok: boolean; reason?: string }>
+  equip(slot: Slot, itemId: string | null): Promise<GameView>
+  /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
+  getHistory(days: number): Promise<Record<string, DayStats>>
+  setNotifications(enabled: boolean): Promise<AppSettings>
 }

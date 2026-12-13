@@ -47,10 +47,19 @@ describe('GitRepo', () => {
 
   it('ne compte que les commits postérieurs au curseur', async () => {
     const repo = (await GitRepo.open(dir))!
-    const before = Date.now() - 1000
+    // Dates d'auteur explicites : pas de dépendance à la seconde où tournent les tests.
+    const before = Date.now() + 60_000
     writeFileSync(join(dir, 'c.ts'), lines(2))
     git('add', '.')
-    git('commit', '-qm', 'c')
+    execFileSync('git', ['commit', '-qm', 'c'], {
+      cwd: dir,
+      // (`--since` filtre sur la date de COMMIT, toujours >= date d'auteur en vrai : on fixe les deux.)
+      env: {
+        ...process.env,
+        GIT_AUTHOR_DATE: `@${Math.floor(before / 1000) + 30} +0000`,
+        GIT_COMMITTER_DATE: `@${Math.floor(before / 1000) + 30} +0000`
+      }
+    })
     const { count, newestMs } = await repo.newCommits(before)
     expect(count).toBe(1)
     expect(newestMs).toBeGreaterThan(before)

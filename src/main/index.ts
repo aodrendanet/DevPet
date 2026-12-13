@@ -1,12 +1,14 @@
 // Point d'entrée du process main : démarrage, état de l'app, cycle de vie.
-import { BrowserWindow, app, dialog, ipcMain, powerMonitor } from 'electron'
+import { BrowserWindow, Notification, app, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import type { LiveStatus } from '@shared/activity'
 import { formatDuration } from '@shared/format'
 import { APP_IPC, type AppSettings, IPC, type OverlayInitialState } from '@shared/ipc'
 import { type AppConfig, normalizeConfig, normalizeIntegrations, normalizeTracking } from '@storage/config'
 import { JsonStore } from '@storage/json-store'
+import { normalizeGame } from '@game/game'
 import { normalizeActivity } from '@tracker/activity-log'
+import { dayKey } from '@tracker/day'
 import { type ForegroundSource, createForegroundSource } from '@tracker/foreground'
 import { GitRepo } from '@tracker/git-stats'
 import { InputMonitor } from '@tracker/input-monitor'
@@ -14,6 +16,7 @@ import { ProjectWatcher } from '@tracker/project-watcher'
 import { Tracker } from '@tracker/tracker'
 import trayIconPath from '../../resources/tray/icon.png?asset'
 import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsWindow } from './app-windows'
+import { GameController } from './game-controller'
 import { Integrations, newToken } from './integrations'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
@@ -42,8 +45,12 @@ async function bootstrap(): Promise<void> {
   const configStore = new JsonStore(join(userData, 'config.json'), normalizeConfig)
   // Activité : écrite au plus toutes les 30 s par le tracker, regroupée encore 2 s ici.
   const activityStore = new JsonStore(join(userData, 'activity.json'), normalizeActivity, 2_000)
+  // Partie (pièces, XP, boutique, succès) : fichier séparé, pour qu'une erreur ici ne touche
+  // jamais l'historique d'activité.
+  const gameStore = new JsonStore(join(userData, 'game.json'), (raw) => normalizeGame(raw, dayKey(new Date())), 2_000)
   let config: AppConfig = await configStore.load()
   const activity = await activityStore.load()
+  const gameState = await gameStore.load()
 
   /** Seule façon de modifier la config : on sauvegarde et on rafraîchit le menu à chaque fois. */
   const updateConfig = (patch: Partial<AppConfig>): void => {
@@ -87,6 +94,17 @@ async function bootstrap(): Promise<void> {
     () => powerMonitor.getSystemIdleTime()
   )
 
+  // ─── Partie : récompenses, boutique, succès ────────────────────────────────────────────────
+  const game = new GameController(trk, gameState, {
+    save: (state) => gameStore.save(state),
+    appearance: (a) => overlay?.send(IPC.appearance, a),
+    react: (r) => mood.react(r),
+    notify: (title, body) => {
+      if (config.notifications && Notification.isSupported()) new Notification({ title, body, silent: true }).show()
+    },
+    view: (v) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.game, v)
+  })
+
   // ─── Serveur local (build raté → panique ; Phase 5 : overlay OBS) ─────────────────────────
   const integ = new Integrations((event) => mood.react(event === 'build-failed' ? 'panic' : 'happy'))
   integrations = integ
@@ -108,7 +126,12 @@ async function bootstrap(): Promise<void> {
     tracking: config.tracking,
     trackingPaused: config.trackingPaused,
     integrations: config.integrations,
-    integrationsError: integ.error
+    integrationsError: integ.error,
+    notifications: config.notifications
+  })
+  ipcMain.handle(APP_IPC.setNotifications, (_e, enabled: unknown) => {
+    updateConfig({ notifications: enabled === true })
+    return appSettings()
   })
   ipcMain.handle(APP_IPC.getSettings, appSettings)
   ipcMain.handle(APP_IPC.setIntegrations, async (_e, raw: unknown) => {
@@ -138,6 +161,17 @@ async function bootstrap(): Promise<void> {
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
   ipcMain.handle(APP_IPC.getStatus, () => trk.status())
+  ipcMain.handle(APP_IPC.getGame, () => game.view())
+  ipcMain.handle(APP_IPC.buy, (_e, id: unknown) => (typeof id === 'string' ? game.buy(id) : { ok: false }))
+  ipcMain.handle(APP_IPC.equip, (_e, slot: unknown, id: unknown) =>
+    game.equip(String(slot), typeof id === 'string' ? id : null)
+  )
+  ipcMain.handle(APP_IPC.getHistory, (_e, n: unknown) => {
+    // Les N dernières journées de code (pas tout l'historique : la fenêtre n'en a pas besoin).
+    const count = Math.min(Math.max(Math.floor(Number(n)) || 14, 1), 400)
+    const keys = Object.keys(trk.data.days).sort().slice(-count)
+    return Object.fromEntries(keys.map((k) => [k, trk.data.days[k]]))
+  })
 
   // ─── Pet & tray ────────────────────────────────────────────────────────────────────────────
   ipcMain.handle(
@@ -146,7 +180,8 @@ async function bootstrap(): Promise<void> {
       pet: config.pet,
       visible: config.petVisible,
       workArea: currentWorkArea(),
-      mood: mood.current
+      mood: mood.current,
+      appearance: game.appearance()
     })
   )
 
@@ -188,7 +223,9 @@ async function bootstrap(): Promise<void> {
   app.on('before-quit', () => {
     void integrations?.stop()
     tracker?.stop()
+    game.save()
     activityStore.flushSync()
+    gameStore.flushSync()
     configStore.flushSync()
   })
 }

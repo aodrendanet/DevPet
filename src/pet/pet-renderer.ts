@@ -7,8 +7,9 @@
 //  - "dirty rect" : on n'efface que l'ancien rectangle du pet ;
 //  - positions arrondies au pixel physique et échelle entière → pixel art net, sans flou.
 //
-// Calques : `layers[0]` est le corps. Les cosmétiques (Phase 4) seront d'autres spritesheets
-// sur la MÊME grille, dessinées par-dessus dans l'ordre du tableau. Le hit-test ne regarde que le corps.
+// Calques : `layers[0]` est le corps (celui du stade d'évolution courant). Les cosmétiques sont
+// d'autres spritesheets sur la MÊME grille, dessinées par-dessus dans l'ordre du tableau
+// (`setLayers` les change à chaud). Le hit-test ne regarde que le corps.
 import type { AnimationName } from './behavior'
 import { type DrawnRect, hitTestPet } from './hit-test'
 import type { SpriteSheet } from './spritesheet'
@@ -31,7 +32,7 @@ export class PetRenderer {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
-    private readonly layers: readonly SpriteSheet[],
+    private layers: readonly SpriteSheet[],
     /** Échelle souhaitée en pixels CSS par pixel de sprite (config `pet.scale`). */
     private readonly artScale: number
   ) {
@@ -40,6 +41,18 @@ export class PetRenderer {
     this.ctx = ctx
     const body = layers[0]
     this.drawn = { x: 0, y: 0, width: 0, height: 0, frameWidth: body.frameWidth, frameHeight: body.frameHeight, flipX: false }
+  }
+
+  /**
+   * Remplace les calques (évolution, cosmétiques). Le corps garde la même grille, donc la taille
+   * du pet ne change pas ; on force juste un redessin.
+   */
+  setLayers(layers: readonly SpriteSheet[]): void {
+    if (layers.length === 0) return
+    this.layers = layers
+    this.drawn.frameWidth = layers[0]!.frameWidth
+    this.drawn.frameHeight = layers[0]!.frameHeight
+    this.invalidate()
   }
 
   private get body(): SpriteSheet {

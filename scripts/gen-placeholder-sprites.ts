@@ -4,6 +4,8 @@
 // Sorties :
 //   assets/pets/default/spritesheet.png   (4 colonnes × 11 lignes de frames 32×32)
 //   assets/pets/default/spritesheet.json  (manifeste lu par src/pet/spritesheet.ts)
+//   assets/pets/default/evolutions/stage{2,3,4}.png  (corps des évolutions, même grille)
+//   assets/pets/default/cosmetics/<id>.png           (cosmétiques, même grille, calés sur la tête)
 //   resources/tray/icon.png               (32×32)
 //
 // Ce script n'est là que pour avoir un pet AVANT tes vrais sprites. Le jour où tu dessines les
@@ -15,7 +17,7 @@ import pngjs from 'pngjs'
 const { PNG } = pngjs
 
 type RGBA = readonly [number, number, number, number]
-const C = {
+const BASE = {
   outline: [46, 34, 68, 255],
   body: [255, 168, 82, 255],
   shade: [226, 128, 62, 255],
@@ -30,8 +32,24 @@ const C = {
   keyTop: [200, 194, 220, 255],
   sweat: [140, 204, 255, 255],
   spark: [255, 232, 110, 255],
-  zzz: [236, 232, 250, 255]
+  zzz: [236, 232, 250, 255],
+  leaf: [92, 184, 92, 255],
+  leafDark: [52, 128, 66, 255],
+  petal: [255, 120, 170, 255],
+  gold: [255, 206, 64, 255],
+  goldDark: [204, 142, 30, 255],
+  capBlue: [70, 120, 220, 255],
+  capDark: [44, 78, 160, 255],
+  red: [224, 72, 72, 255],
+  redDark: [160, 40, 52, 255],
+  lens: [24, 20, 36, 255],
+  white: [250, 250, 255, 255],
+  party1: [120, 200, 255, 255],
+  party2: [255, 140, 200, 255]
 } satisfies Record<string, RGBA>
+
+/** Palette courante (les évolutions changent la couleur du corps). */
+let C: Record<keyof typeof BASE, RGBA> = BASE
 
 const FW = 32
 const FH = 32
@@ -168,7 +186,23 @@ function draw(spec: Spec): Frame {
     f.set(fx + 2, ey + 4, C.mouth)
   }
   spec.props?.(f)
+  stageExtra?.(f, spec)
   return f
+}
+
+/** Détail ajouté par l'évolution courante (pousse, fleur, étoile), dessiné sur la tête. */
+let stageExtra: ((f: Frame, spec: Spec) => void) | null = null
+
+/** Géométrie de la tête d'une frame : sert à caler évolutions et cosmétiques. */
+function head(spec: Spec): { cx: number; top: number; fx: number; ey: number; neckY: number } {
+  return {
+    cx: Math.round(spec.cx),
+    // Première ligne du corps (le contour est juste au-dessus).
+    top: Math.ceil(spec.cy - spec.ry - 0.5),
+    fx: Math.round(spec.cx + (spec.face ?? spec.rx * 0.3)),
+    ey: Math.round(spec.cy - spec.ry * 0.25),
+    neckY: Math.round(spec.cy + spec.ry * 0.4)
+  }
 }
 
 // ---------------------------------------------------------------- accessoires
@@ -373,9 +407,140 @@ function writePng(path: string, width: number, height: number, frames: Array<{ f
 }
 
 const cols = Math.max(...ANIMS.map((a) => a.frames.length))
-const placed = ANIMS.flatMap((a, row) => a.frames.map((spec, col) => ({ f: draw(spec), ox: col * FW, oy: row * FH })))
 const root = resolve(import.meta.dirname, '..')
-writePng(resolve(root, 'assets/pets/default/spritesheet.png'), cols * FW, ANIMS.length * FH, placed)
+const petDir = resolve(root, 'assets/pets/default')
+
+/** Dessine toutes les frames avec `render` et écrit la feuille. */
+function writeSheet(path: string, render: (spec: Spec) => Frame): void {
+  const placed = ANIMS.flatMap((a, row) => a.frames.map((spec, col) => ({ f: render(spec), ox: col * FW, oy: row * FH })))
+  writePng(path, cols * FW, ANIMS.length * FH, placed)
+}
+
+writeSheet(resolve(petDir, 'spritesheet.png'), draw)
+
+// ---------------------------------------------------------------- évolutions (10 h, 50 h, 100 h)
+// Chaque stade est une spritesheet COMPLÈTE du corps (même grille) : un pet personnalisé peut
+// donc changer complètement d'allure en évoluant. Ici : une pousse, puis une fleur (corps rose),
+// puis une étoile (corps doré).
+const sprout = (f: Frame, spec: Spec): void => {
+  const { cx, top } = head(spec)
+  f.rect(cx, top - 3, 1, 3, C.leafDark)
+  f.rect(cx - 2, top - 4, 2, 2, C.leaf)
+  f.rect(cx + 1, top - 5, 2, 2, C.leaf)
+  f.set(cx + 2, top - 5, C.light)
+}
+const flower = (f: Frame, spec: Spec): void => {
+  const { cx, top } = head(spec)
+  f.rect(cx, top - 3, 1, 3, C.leafDark)
+  f.rect(cx + 1, top - 3, 2, 1, C.leaf)
+  for (const [dx, dy] of [[-1, -5], [1, -5], [0, -6], [0, -4], [-2, -5], [2, -5]] as const) f.set(cx + dx, top + dy, C.petal)
+  f.set(cx, top - 5, C.gold)
+}
+const star = (f: Frame, spec: Spec): void => {
+  const { cx, top } = head(spec)
+  f.rect(cx, top - 2, 1, 2, C.goldDark)
+  for (const [dx, dy] of [[0, -6], [-1, -5], [0, -5], [1, -5], [-2, -4], [-1, -4], [0, -4], [1, -4], [2, -4], [-1, -3], [1, -3]] as const) {
+    f.set(cx + dx, top + dy, C.gold)
+  }
+  f.set(cx, top - 4, C.white)
+  f.set(cx - 4, top - 6, C.white)
+  f.set(cx + 4, top - 3, C.white)
+}
+const STAGE_LOOKS: Array<{ stage: number; palette: Partial<Record<keyof typeof BASE, RGBA>>; extra: (f: Frame, spec: Spec) => void }> = [
+  { stage: 2, palette: {}, extra: sprout },
+  {
+    stage: 3,
+    palette: { body: [255, 156, 176, 255], shade: [224, 112, 142, 255], light: [255, 208, 218, 255], belly: [255, 230, 234, 255], foot: [190, 88, 120, 255] },
+    extra: flower
+  },
+  {
+    stage: 4,
+    palette: { body: [255, 204, 86, 255], shade: [222, 158, 42, 255], light: [255, 236, 162, 255], belly: [255, 244, 204, 255], foot: [186, 124, 32, 255] },
+    extra: star
+  }
+]
+for (const look of STAGE_LOOKS) {
+  C = { ...BASE, ...look.palette }
+  stageExtra = look.extra
+  writeSheet(resolve(petDir, `evolutions/stage${look.stage}.png`), draw)
+}
+C = BASE
+stageExtra = null
+
+// ---------------------------------------------------------------- cosmétiques (boutique)
+// Calques transparents sur la même grille, calés frame par frame sur la tête/le cou du corps.
+const COSMETICS: Record<string, (f: Frame, spec: Spec) => void> = {
+  cap: (f, spec) => {
+    const { cx, top } = head(spec)
+    f.rect(cx - 6, top - 2, 11, 3, C.capBlue)
+    f.rect(cx - 4, top - 3, 7, 1, C.capBlue)
+    f.set(cx - 2, top - 2, C.white)
+    f.rect(cx + 4, top, 6, 1, C.capDark) // visière vers l'avant (le pet regarde à droite)
+  },
+  'party-hat': (f, spec) => {
+    const { cx, top } = head(spec)
+    for (let r = 0; r < 7; r++) {
+      const half = Math.floor(r / 2)
+      f.rect(cx - half, top - 7 + r, half * 2 + 1, 1, r % 2 ? C.party2 : C.party1)
+    }
+    f.rect(cx - 1, top - 9, 3, 2, C.gold)
+  },
+  headphones: (f, spec) => {
+    const { cx, top, ey } = head(spec)
+    const l = Math.round(spec.cx - spec.rx)
+    const r = Math.round(spec.cx + spec.rx) - 1
+    f.rect(l + 2, top - 1, r - l - 3, 1, C.key)
+    f.rect(l + 1, top, 1, 2, C.key)
+    f.rect(r - 1, top, 1, 2, C.key)
+    f.rect(l - 1, ey - 1, 3, 5, C.red)
+    f.rect(r - 1, ey - 1, 3, 5, C.red)
+    f.set(cx, top - 1, C.keyTop)
+  },
+  crown: (f, spec) => {
+    const { cx, top } = head(spec)
+    f.rect(cx - 4, top - 2, 9, 3, C.gold)
+    for (const dx of [-4, 0, 4]) f.rect(cx + dx, top - 4, 1, 2, C.gold)
+    f.set(cx, top - 1, C.petal)
+    f.rect(cx - 4, top, 9, 1, C.goldDark)
+  },
+  shades: (f, spec) => {
+    const { fx, ey } = head(spec)
+    f.rect(fx - 5, ey - 1, 4, 3, C.lens)
+    f.rect(fx + 1, ey - 1, 4, 3, C.lens)
+    f.rect(fx - 1, ey, 2, 1, C.lens)
+    f.rect(fx - 8, ey, 3, 1, C.lens)
+    f.set(fx - 4, ey - 1, C.white)
+    f.set(fx + 2, ey - 1, C.white)
+  },
+  scarf: (f, spec) => {
+    const { neckY } = head(spec)
+    // Bande qui suit la largeur du corps à hauteur du cou.
+    for (let y = neckY; y < neckY + 2; y++) {
+      for (let x = 0; x < FW; x++) {
+        const nx = (x + 0.5 - spec.cx) / spec.rx
+        const ny = (y + 0.5 - spec.cy) / spec.ry
+        if (nx * nx + ny * ny <= 1) f.set(x, y, y === neckY ? C.red : C.redDark)
+      }
+    }
+    const tail = Math.round(spec.cx - spec.rx * 0.5)
+    f.rect(tail, neckY + 2, 2, 3, C.red)
+  },
+  bowtie: (f, spec) => {
+    const { fx, neckY } = head(spec)
+    const y = neckY + 1
+    f.rect(fx - 3, y - 1, 2, 3, C.red)
+    f.rect(fx + 2, y - 1, 2, 3, C.red)
+    f.rect(fx - 1, y, 3, 1, C.redDark)
+  }
+}
+for (const [id, paint] of Object.entries(COSMETICS)) {
+  writeSheet(resolve(petDir, `cosmetics/${id}.png`), (spec) => {
+    const f = new Frame()
+    paint(f, spec)
+    f.outline()
+    return f
+  })
+}
 
 const manifest = {
   frameWidth: FW,

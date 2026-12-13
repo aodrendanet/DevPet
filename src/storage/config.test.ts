@@ -16,7 +16,8 @@ describe('normalizeConfig', () => {
       trackingPaused: true,
       pet: { scale: 4, walkSpeed: 60 },
       tracking: DEFAULT_CONFIG.tracking,
-      integrations: DEFAULT_CONFIG.integrations
+      integrations: DEFAULT_CONFIG.integrations,
+      notifications: true
     })
   })
 

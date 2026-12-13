@@ -259,3 +259,171 @@ button.link:hover {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+
+/* ---------- Fenêtre de stats (Phase 4) ---------- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  padding: 8px 12px;
+}
+
+.tabs button[aria-selected='true'] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.header-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.coins {
+  color: var(--accent-2);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-preview {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+}
+
+.pet-preview > div {
+  position: relative;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.pet-preview img {
+  position: absolute;
+  left: 0;
+  image-rendering: pixelated;
+}
+
+.progress {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.progress > div {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
+
+.progress.gold > div {
+  background: var(--accent-2);
+}
+
+.week-bars {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  align-items: end;
+  height: 120px;
+}
+
+.week-bars .col {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 4px;
+}
+
+.week-bars .col > div {
+  width: 100%;
+  background: var(--accent);
+  border-radius: 4px 4px 0 0;
+  min-height: 2px;
+}
+
+.week-bars .col > div.empty {
+  background: var(--panel-2);
+}
+
+.week-bars .today > div {
+  background: var(--accent-2);
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.shop-item {
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.shop-item.equipped {
+  border-color: var(--accent);
+}
+
+.shop-item .name {
+  font-weight: 600;
+}
+
+.achievement {
+  display: grid;
+  grid-template-columns: 28px 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.achievement:last-child {
+  border-bottom: none;
+}
+
+.achievement .icon {
+  font-size: 20px;
+  text-align: center;
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.achievement.done .icon {
+  filter: none;
+  opacity: 1;
+}
+
+.achievement .progress {
+  grid-column: 2 / 4;
+}
+
+.toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
+}

@@ -1,10 +1,14 @@
-// Fenêtre de stats (React). Phase 2 : le panneau "Today", alimenté en direct par le tracker.
+// Fenêtre de stats (React) : Today (direct), Week (récap hebdo), Pet, Shop, Achievements.
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveStatus } from '@shared/activity'
 import { formatDuration } from '@shared/format'
+import type { GameView } from '@shared/game'
 import { useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
+import { Bars } from './Bars'
+import { AchievementsTab, PetTab, ShopTab } from './GameTabs'
+import { Stat, Week } from './Week'
 
 const STATE_LABEL: Record<LiveStatus['state'], string> = {
   coding: 'Coding',
@@ -15,6 +19,9 @@ const STATE_LABEL: Record<LiveStatus['state'], string> = {
 
 /** La journée de code commence à 4 h : on affiche les heures dans cet ordre. */
 const HOUR_ORDER = Array.from({ length: 24 }, (_, i) => (i + 4) % 24)
+
+const TABS = ['Today', 'Week', 'Pet', 'Shop', 'Achievements'] as const
+type Tab = (typeof TABS)[number]
 
 /** id d'app → nom affiché (les stats sont stockées par id). */
 function useAppNames(): (id: string) => string {
@@ -27,15 +34,50 @@ function useAppNames(): (id: string) => string {
   return (id) => names[id] ?? id
 }
 
+function useGame(): GameView | null {
+  const [game, setGame] = useState<GameView | null>(null)
+  useEffect(() => {
+    let alive = true
+    void window.devpetApp.getGame().then((g) => alive && setGame(g))
+    const off = window.devpetApp.onGame(setGame)
+    return () => {
+      alive = false
+      off()
+    }
+  }, [])
+  return game
+}
+
 function StatsApp(): React.JSX.Element {
   const status = useLiveStatus()
+  const game = useGame()
   const appName = useAppNames()
-  if (!status) return <p className="muted">Loading…</p>
+  // Ouvrir la fenêtre sur un onglet précis : stats/index.html#Shop
+  const initial = TABS.find((t) => t === decodeURIComponent(location.hash.slice(1))) ?? 'Today'
+  const [tab, setTab] = useState<Tab>(initial)
+  if (!status || !game) return <p className="muted">Loading…</p>
   return (
     <>
-      <h1>Stats</h1>
+      <div className="header-line">
+        <h1 style={{ margin: 0 }}>Devpet</h1>
+        <span className="muted">
+          Level {game.level.level} · <span className="coins">{game.coins.toLocaleString('en-US')} coins</span> · 🔥{' '}
+          {game.streak.current}
+        </span>
+      </div>
+      <nav className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </nav>
       {status.error && <div className="error-banner">{status.error}</div>}
-      <Today status={status} appName={appName} />
+      {tab === 'Today' && <Today status={status} appName={appName} />}
+      {tab === 'Week' && <Week todayKey={status.dayKey} today={status.today} appName={appName} />}
+      {tab === 'Pet' && <PetTab game={game} />}
+      {tab === 'Shop' && <ShopTab game={game} />}
+      {tab === 'Achievements' && <AchievementsTab game={game} />}
     </>
   )
 }
@@ -54,9 +96,7 @@ function Today({ status, appName }: { status: LiveStatus; appName: (id: string) 
           {status.state === 'coding' && status.appName && ` in ${status.appName}`}
           {status.language && ` · ${status.language}`}
         </span>
-        {status.sessionSeconds > 0 && (
-          <span className="muted">session {formatDuration(status.sessionSeconds)}</span>
-        )}
+        {status.sessionSeconds > 0 && <span className="muted">session {formatDuration(status.sessionSeconds)}</span>}
       </div>
 
       <div className="stats-grid">
@@ -97,51 +137,6 @@ function Today({ status, appName }: { status: LiveStatus; appName: (id: string) 
         ))}
       </div>
     </section>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string | number }): React.JSX.Element {
-  return (
-    <div className="stat">
-      <div className="value">{typeof value === 'number' ? value.toLocaleString('en-US') : value}</div>
-      <div className="label">{label}</div>
-    </div>
-  )
-}
-
-/** Barres horizontales triées, en secondes. */
-export function Bars({
-  data,
-  labelOf = (k) => k
-}: {
-  data: Record<string, number>
-  labelOf?: (key: string) => string
-}): React.JSX.Element {
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1])
-  if (entries.length === 0) return <p className="muted small">Nothing yet.</p>
-  const max = entries[0]![1]
-  return (
-    <div className="bars">
-      {entries.map(([key, seconds]) => (
-        <Bar key={key} label={labelOf(key)} seconds={seconds} max={max} />
-      ))}
-    </div>
-  )
-}
-
-function Bar({ label, seconds, max }: { label: string; seconds: number; max: number }): React.JSX.Element {
-  return (
-    <>
-      <span className="ellipsis" title={label}>
-        {label}
-      </span>
-      <div className="bar-track">
-        <div className="bar" style={{ width: `${(seconds / max) * 100}%` }} />
-      </div>
-      <span className="muted small" style={{ textAlign: 'right' }}>
-        {formatDuration(seconds)}
-      </span>
-    </>
   )
 }
 

@@ -116,6 +116,19 @@ function SettingsApp(): React.JSX.Element {
         </div>
       </section>
 
+      <section className="panel">
+        <h2>Notifications</h2>
+        <div className="row">
+          <input
+            type="checkbox"
+            id="notifications"
+            checked={settings.notifications}
+            onChange={(e) => void window.devpetApp.setNotifications(e.target.checked).then(setSettings)}
+          />
+          <label htmlFor="notifications">Notify me about achievements, evolutions, levels and streaks</label>
+        </div>
+      </section>
+
       <Integrations settings={settings} onChange={setSettings} />
 
       <section className="panel">

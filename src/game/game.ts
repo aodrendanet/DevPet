@@ -1,0 +1,205 @@
+// La partie : pièces, XP, évolutions, série, succès, boutique. Module PUR (le temps est passé
+// en paramètre), exécuté dans le process main — la fenêtre de stats ne fait qu'afficher `view()`.
+//
+// Sources de gains :
+//   - chaque point de progrès (tracker, déjà plafonné par heure) = 1 pièce + 1 XP ;
+//   - bonus de série quand la journée compte (15 min) : 10 × série (max 7 jours) ;
+//   - pièces de chaque succès débloqué.
+import type { DayStats } from '@shared/activity'
+import type { GameView } from '@shared/game'
+import { ACHIEVEMENTS, newlyUnlocked, totalsOf } from './achievements'
+import { STAGES, type Stage, levelFor, stageFor } from './progression'
+import { CATALOG, type Slot, type Wallet, buy, equip, equippedLayers } from './shop'
+import { type StreakState, claimDailyBonus, currentStreak, newStreak, settle } from './streak'
+
+export interface GameState {
+  version: 1
+  /** Pièces (fractionnaires en interne ; affichées arrondies vers le bas). */
+  coins: number
+  xp: number
+  /** Total de pièces gagnées depuis le début (stats). */
+  earned: number
+  owned: string[]
+  equipped: Partial<Record<Slot, string>>
+  /** id du succès → date de déblocage (ms). */
+  achievements: Record<string, number>
+  streak: StreakState
+  /** Dernier stade d'évolution vu (pour annoncer une évolution une seule fois). */
+  stage: number
+}
+
+export type GameEvent =
+  | { type: 'level-up'; level: number }
+  | { type: 'evolved'; stage: Stage }
+  | { type: 'achievement'; name: string; description: string; reward: number }
+  | { type: 'streak-bonus'; coins: number; streak: number }
+
+export const newGame = (todayKey: string): GameState => ({
+  version: 1,
+  coins: 0,
+  xp: 0,
+  earned: 0,
+  owned: [],
+  equipped: {},
+  achievements: {},
+  streak: newStreak(todayKey),
+  stage: 1
+})
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
+const dayKeyRe = /^\d{4}-\d{2}-\d{2}$/
+
+/** Lecture tolérante de game.json (un champ abîmé ne fait pas tout perdre). */
+export function normalizeGame(raw: unknown, todayKey: string): GameState {
+  const g = newGame(todayKey)
+  if (!isRecord(raw)) return g
+  g.coins = num(raw.coins)
+  g.xp = num(raw.xp)
+  g.earned = num(raw.earned)
+  const known = new Set(CATALOG.map((i) => i.id))
+  if (Array.isArray(raw.owned)) g.owned = [...new Set(raw.owned.filter((id): id is string => typeof id === 'string' && known.has(id)))]
+  if (isRecord(raw.equipped)) {
+    for (const slot of ['head', 'face', 'neck'] as const) {
+      const id = raw.equipped[slot]
+      if (typeof id === 'string' && g.owned.includes(id)) g.equipped[slot] = id
+    }
+  }
+  if (isRecord(raw.achievements)) {
+    for (const [id, at] of Object.entries(raw.achievements)) if (num(at) > 0) g.achievements[id] = num(at)
+  }
+  if (isRecord(raw.streak)) {
+    const s = raw.streak
+    if (typeof s.settledThrough === 'string' && dayKeyRe.test(s.settledThrough)) g.streak.settledThrough = s.settledThrough
+    g.streak.length = Math.floor(num(s.length))
+    g.streak.best = Math.floor(num(s.best))
+    g.streak.freezes = Math.min(Math.floor(num(s.freezes)), 2)
+    if (Array.isArray(s.frozenDays)) g.streak.frozenDays = s.frozenDays.filter((d): d is string => typeof d === 'string' && dayKeyRe.test(d))
+    g.streak.bonusPaidFor = typeof s.bonusPaidFor === 'string' ? s.bonusPaidFor : null
+  }
+  g.stage = Math.min(4, Math.max(1, Math.floor(num(raw.stage)) || 1))
+  return g
+}
+
+export class Game {
+  constructor(
+    readonly state: GameState,
+    /** Historique d'activité (référence vivante tenue par le tracker). */
+    private readonly days: Readonly<Record<string, DayStats>>
+  ) {}
+
+  private totalSeconds(): number {
+    let s = 0
+    for (const d of Object.values(this.days)) s += d.activeSeconds
+    return s
+  }
+
+  private addCoins(n: number): void {
+    this.state.coins += n
+    this.state.earned += n
+  }
+
+  /** Points de progrès gagnés (tracker.onCredit). */
+  credit(points: number): GameEvent[] {
+    if (!(points > 0)) return []
+    const before = levelFor(this.state.xp).level
+    this.state.xp += points
+    this.addCoins(points)
+    const after = levelFor(this.state.xp).level
+    return after > before ? [{ type: 'level-up', level: after }] : []
+  }
+
+  /** Règle série, bonus, évolutions et succès. À appeler régulièrement (et au changement de jour). */
+  update(todayKey: string, now: number): GameEvent[] {
+    const events: GameEvent[] = []
+    settle(this.state.streak, this.days, todayKey)
+    const bonus = claimDailyBonus(this.state.streak, this.days, todayKey)
+    if (bonus > 0) {
+      this.addCoins(bonus)
+      events.push({ type: 'streak-bonus', coins: bonus, streak: currentStreak(this.state.streak, this.days, todayKey) })
+    }
+
+    const stage = stageFor(this.totalSeconds())
+    if (stage.stage > this.state.stage) {
+      this.state.stage = stage.stage
+      events.push({ type: 'evolved', stage })
+    }
+
+    const totals = totalsOf(this.days, Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey)))
+    for (const a of newlyUnlocked(this.state.achievements, totals)) {
+      this.state.achievements[a.id] = now
+      this.addCoins(a.reward)
+      events.push({ type: 'achievement', name: a.name, description: a.description, reward: a.reward })
+    }
+    return events
+  }
+
+  private wallet(): Wallet {
+    return { coins: this.state.coins, owned: this.state.owned, equipped: this.state.equipped, freezes: this.state.streak.freezes }
+  }
+
+  buy(id: string): { ok: boolean; reason?: string } {
+    const w = this.wallet()
+    const result = buy(w, id, this.state.stage)
+    if (result.ok) {
+      this.state.coins = w.coins
+      this.state.streak.freezes = w.freezes
+    }
+    return result
+  }
+
+  equip(slot: Slot, id: string | null): boolean {
+    return equip(this.wallet(), slot, id)
+  }
+
+  /** Cosmétiques à dessiner sur le pet, dans l'ordre. */
+  layers(): string[] {
+    return equippedLayers(this.state)
+  }
+
+  view(todayKey: string): GameView {
+    const total = this.totalSeconds()
+    // Le stade atteint ne redescend jamais : la prochaine évolution est celle qui le suit.
+    const next = STAGES[this.state.stage] ?? null
+    const best = Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey))
+    const totals = totalsOf(this.days, best)
+    return {
+      coins: Math.floor(this.state.coins),
+      earned: Math.floor(this.state.earned),
+      xp: Math.floor(this.state.xp),
+      level: levelFor(this.state.xp),
+      stage: { stage: this.state.stage, name: STAGES[this.state.stage - 1]!.name },
+      nextStage: next ? { stage: next.stage, name: next.name, hours: next.hours } : null,
+      totalSeconds: total,
+      streak: {
+        current: currentStreak(this.state.streak, this.days, todayKey),
+        best,
+        freezes: this.state.streak.freezes,
+        frozenDays: this.state.streak.frozenDays.slice(-10)
+      },
+      shop: CATALOG.map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        kind: item.kind,
+        slot: item.kind === 'cosmetic' ? item.slot : null,
+        description: item.kind === 'consumable' ? item.description : null,
+        minStage: item.kind === 'cosmetic' ? (item.minStage ?? null) : null,
+        owned: item.kind === 'cosmetic' ? this.state.owned.includes(item.id) : false,
+        equipped: item.kind === 'cosmetic' ? this.state.equipped[item.slot] === item.id : false,
+        count: item.kind === 'consumable' ? this.state.streak.freezes : null,
+        max: item.kind === 'consumable' ? item.max : null
+      })),
+      achievements: ACHIEVEMENTS.map((a) => ({
+        id: a.id,
+        name: a.name,
+        description: a.description,
+        reward: a.reward,
+        unlockedAt: this.state.achievements[a.id] ?? null,
+        value: Math.min(a.measure(totals), a.goal),
+        goal: a.goal,
+        unit: a.unit
+      }))
+    }
+  }
+}

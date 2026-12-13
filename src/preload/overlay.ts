@@ -4,6 +4,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type DevpetOverlayApi } from '@shared/ipc'
 import { PET_MOODS, type PetMood, type PetReaction } from '@shared/mood'
+import type { PetAppearance } from '@shared/game'
 import type { Rect } from '@shared/types'
 
 /** Abonnement à un message main → renderer, avec désabonnement. */
@@ -23,7 +24,8 @@ const api: DevpetOverlayApi = {
   onMood: (callback) =>
     subscribe<unknown>(IPC.mood, (m) => PET_MOODS.includes(m as PetMood) && callback(m as PetMood)),
   onReact: (callback) =>
-    subscribe<unknown>(IPC.react, (r) => (r === 'happy' || r === 'panic') && callback(r as PetReaction))
+    subscribe<unknown>(IPC.react, (r) => (r === 'happy' || r === 'panic') && callback(r as PetReaction)),
+  onAppearance: (callback) => subscribe<PetAppearance>(IPC.appearance, callback)
 }
 
 contextBridge.exposeInMainWorld('devpet', api)

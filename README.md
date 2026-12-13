@@ -97,6 +97,28 @@ déclencher ces événements : en-tête `Origin` refusé, en-tête personnalisé
 
 Dev : `DEVPET_FORCE_MOOD=sleep npm run dev` fige une humeur pour voir son animation.
 
+## Récompenses
+
+Tout se calcule dans le process **main** (`src/game/`) : les fenêtres affichent, elles ne
+décident jamais des gains. La partie est enregistrée dans `game.json`, à côté de `activity.json`.
+
+- **Pièces et XP** : chaque point de progrès (voir plus haut) rapporte 1 pièce et 1 XP.
+  Niveaux : il faut `50 × N × (N − 1)` XP pour atteindre le niveau N (100, 300, 600, 1000…).
+- **Évolutions** selon le temps de code total : Hatchling → **Sprout** (10 h) → **Bloom** (50 h)
+  → **Legend** (100 h). Une évolution ne se perd jamais.
+- **Série de jours** : un jour compte à partir de 15 min de code (la journée commence à 4 h).
+  Bonus quotidien de 10 pièces × jours de série (plafond 70). Un **gel de série** (boutique,
+  2 au plus) sauve automatiquement un jour manqué.
+- **Boutique** : gel de série et cosmétiques (casquette, nœud papillon, lunettes, chapeau de
+  fête, écharpe ; casque audio à partir de Sprout, couronne à partir de Bloom). Un emplacement
+  par zone (tête, visage, cou) ; un achat s'équipe tout seul.
+- **Succès** (14) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
+  polyglotte, 1000 sauvegardes, 10 000 lignes, 100 commits, séries de 7 et 30 jours,
+  10, 50 et 100 h. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+
+Fenêtre **Stats** (tray) : onglets Today, Week (récap comparé à la semaine précédente, par app
+et par langage), Pet, Shop, Achievements.
+
 ## Remplacer le pet
 
 1. Dessine une spritesheet PNG : **une ligne par animation**, frames de gauche à droite,
@@ -126,6 +148,14 @@ repli (`sit`, `idle` ou `walk`). Une erreur dans le JSON est signalée en clair 
 Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 `npm run gen:sprites` régénère le placeholder (⚠ écrase le PNG et le JSON).
 
+**Évolutions et cosmétiques** : des PNG facultatifs **sur exactement la même grille** que la
+spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le corps :
+
+- `evolutions/stage2.png`, `stage3.png`, `stage4.png` remplacent le corps au stade atteint
+  (s'il manque, le corps du stade précédent est gardé) ;
+- `cosmetics/<id>.png` (`cap`, `bowtie`, `shades`, `party-hat`, `scarf`, `headphones`, `crown`) :
+  transparent partout sauf l'accessoire, aligné sur chaque frame. Ordre de dessin : cou, visage, tête.
+
 ## Réglages
 
 `config.json` dans le dossier userData d'Electron (`%APPDATA%\devpet\config.json` sous Windows) :
@@ -139,6 +169,7 @@ Le hit-test (attraper le pet) se fait au pixel près sur l'alpha du PNG.
 | `tracking.apps` | VS Code, Cursor, Visual Studio, Rider, Godot, GameMaker, Unity, terminaux | apps de code : `{ id, name, processes: ["code.exe", "godot*.exe"], enabled }` |
 | `tracking.folders` | `[]` | dossiers de projet suivis |
 | `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
+| `notifications` | `true` | notifications Windows (succès, évolutions, niveaux, série) |
 | `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |
 | `integrations.port` | `47823` | son port (1024–65535) |
 | `integrations.token` | aléatoire | secret exigé par chaque requête |
