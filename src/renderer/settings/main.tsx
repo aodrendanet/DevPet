@@ -165,7 +165,7 @@ function Integrations(props: { settings: AppSettings; onChange(s: AppSettings): 
           onChange={(e) => update({ localServer: e.target.checked })}
         />
         <label htmlFor="local-server" className="grow">
-          Local server on 127.0.0.1 (build notifications)
+          Local server on 127.0.0.1 (build notifications, OBS overlay)
         </label>
         <label htmlFor="port" className="muted small">
           Port
@@ -192,6 +192,11 @@ function Integrations(props: { settings: AppSettings; onChange(s: AppSettings): 
           <p className="muted small" style={{ margin: '6px 0' }}>
             Or call it from any build script; <code>/event/build-passed</code> makes the pet happy.
           </p>
+          <p className="small" style={{ marginBottom: 6 }}>
+            Stream overlay: in OBS, add a <strong>Browser</strong> source with this URL (add{' '}
+            <code>&amp;stats=0</code> for the pet alone, <code>&amp;scale=6</code> to make it bigger).
+          </p>
+          <CopyLine text={`${base}/obs?token=${integ.token}`} />
           <div className="row">
             <button
               onClick={() => void window.devpetApp.regenerateToken().then(props.onChange)}
@@ -210,7 +215,7 @@ function CopyLine({ text }: { text: string }): React.JSX.Element {
   const [copied, setCopied] = useState(false)
   return (
     <div className="row">
-      <input type="text" readOnly className="grow" value={text} onFocus={(e) => e.currentTarget.select()} aria-label="Command" />
+      <input type="text" readOnly className="grow" value={text} onFocus={(e) => e.currentTarget.select()} aria-label="Copyable text" />
       <button
         onClick={() =>
           void navigator.clipboard.writeText(text).then(() => {

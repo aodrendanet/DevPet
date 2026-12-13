@@ -18,6 +18,8 @@ import trayIconPath from '../../resources/tray/icon.png?asset'
 import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsWindow } from './app-windows'
 import { GameController } from './game-controller'
 import { Integrations, newToken } from './integrations'
+import { obsSource } from './obs'
+import { obsRoutes } from '../integrations/obs-overlay'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
 import { type AppTray, createTray } from './tray'
@@ -105,8 +107,14 @@ async function bootstrap(): Promise<void> {
     view: (v) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.game, v)
   })
 
-  // ─── Serveur local (build raté → panique ; Phase 5 : overlay OBS) ─────────────────────────
-  const integ = new Integrations((event) => mood.react(event === 'build-failed' ? 'panic' : 'happy'))
+  // ─── Serveur local (build raté → panique ; overlay OBS) ─────────────────────────
+  const obs = obsSource({
+    status: () => trk.status(),
+    game: () => game.view(),
+    appearance: () => game.appearance(),
+    mood: () => mood.current
+  })
+  const integ = new Integrations((event) => mood.react(event === 'build-failed' ? 'panic' : 'happy'), obsRoutes(obs))
   integrations = integ
   await integ.apply(config.integrations)
 

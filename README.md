@@ -119,6 +119,29 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
 Fenêtre **Stats** (tray) : onglets Today, Week (récap comparé à la semaine précédente, par app
 et par langage), Pet, Shop, Achievements.
 
+## Overlay OBS (stream)
+
+Active **Settings → Integrations → Local server**, puis copie l'URL affichée
+(`http://127.0.0.1:47823/obs?token=…`). Dans OBS : **Sources → + → Navigateur**, colle l'URL,
+taille conseillée 520 × 220. La page montre le pet (stade et cosmétiques compris, il tape quand
+tu codes, dort quand tu es absent) et tes stats du jour, sur fond transparent.
+
+- `&stats=0` : le pet seul ; `&scale=6` : plus gros (1 à 8, 4 par défaut).
+- La page ne charge rien d'extérieur et ne parle qu'à ce serveur local ; le jeton est exigé.
+  Ne montre pas l'URL à l'écran (elle contient le jeton) ; **Regenerate token** l'invalide.
+- Coût nul quand OBS est fermé : c'est la page qui interroge l'app (toutes les 2 s).
+
+## Hors périmètre (et pourquoi)
+
+- **Hackatime** : son API attend des « heartbeats » par fichier, envoyés par les plugins
+  WakaTime des éditeurs. Devpet, lui, ne connaît volontairement aucun nom de fichier, et doubler
+  un plugin déjà installé compterait ton temps deux fois. Pour Hackatime, installe le plugin
+  WakaTime de ton éditeur et pointe-le vers Hackatime (procédure sur leur site) : il fonctionne
+  à côté de Devpet sans conflit.
+- **Pets d'amis et classement** : il faudrait un serveur pour échanger les scores, or Devpet
+  fonctionne sans serveur et n'envoie rien. À faire plus tard, si besoin, avec un petit
+  serveur dédié et un échange opt-in des seuls totaux.
+
 ## Remplacer le pet
 
 1. Dessine une spritesheet PNG : **une ligne par animation**, frames de gauche à droite,
@@ -189,5 +212,5 @@ src/
   shared/    types et canaux IPC communs main/renderer
   tracker/   détection d'activité : règles pures (testées) + collecteurs système
   game/      règles de jeu pures : humeur du pet (Phase 3), récompenses (Phase 4)
-  integrations/ serveur HTTP local (127.0.0.1) : builds, overlay OBS
+  integrations/ serveur HTTP local (127.0.0.1) : événements de build, overlay OBS (pages servies)
 ```

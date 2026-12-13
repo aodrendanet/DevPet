@@ -10,7 +10,8 @@
     "moduleResolution": "bundler",
     "types": [
       "node",
-      "electron-vite/node"
+      "electron-vite/node",
+      "vite/client"
     ],
     "strict": true,
     "noUnusedLocals": true,
@@ -32,6 +33,12 @@
       ],
       "@tracker/*": [
         "./src/tracker/*"
+      ],
+      "@pet/*": [
+        "./src/pet/*"
+      ],
+      "@assets/*": [
+        "./assets/*"
       ]
     },
     "allowImportingTsExtensions": true,
@@ -48,7 +55,12 @@
     "src/shared/**/*.ts",
     "src/game/**/*.ts",
     "src/integrations/**/*.ts",
-    "src/tracker/**/*.ts"
+    "src/tracker/**/*.ts",
+    "src/pet/manifest.ts",
+    "src/pet/animator.ts",
+    "src/pet/behavior.ts",
+    "src/pet/physics.ts",
+    "assets/pets/*/spritesheet.json"
   ],
   "exclude": [
     "src/**/*.test.ts"
