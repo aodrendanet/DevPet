@@ -11,7 +11,7 @@ describe('pixel-font', () => {
   })
   it('minuscules = majuscules ; inconnu = vide', () => {
     expect(glyph('l')).toEqual(glyph('L'))
-    expect(glyph('?').some(Boolean)).toBe(false)
+    expect(glyph('€').some(Boolean)).toBe(false)
   })
   it('largeur', () => {
     expect(textWidth('')).toBe(0)

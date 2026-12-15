@@ -1,7 +1,7 @@
 // Classement entre amis : règles PURES (testées). Ce qui part sur le serveur se décide ici :
 // uniquement des totaux de la semaine, la série, le niveau et l'apparence du pet.
 import type { DayStats } from '@shared/activity'
-import type { Leaderboard, LeaderboardEntry } from '@shared/friends'
+import type { FriendCard, Leaderboard, LeaderboardEntry } from '@shared/friends'
 
 // Mêmes règles que le serveur (supabase/schema.sql) : un message clair avant l'envoi.
 export const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/
@@ -95,7 +95,8 @@ export function rankLeaderboard(
   rows: readonly StatsRow[],
   weekKey: string,
   myId: string | null,
-  openRooms: readonly string[] = []
+  openRooms: readonly string[] = [],
+  cards: ReadonlyMap<string, FriendCard> = new Map()
 ): Leaderboard {
   const entries = rows.map((r): Omit<LeaderboardEntry, 'rank'> => {
     const current = r.week_key === weekKey
@@ -110,6 +111,7 @@ export function rankLeaderboard(
       stage: r.stage,
       cosmetics: r.cosmetics ?? [],
       hasRoom: openRooms.includes(r.user_id),
+      card: cards.get(r.user_id) ?? null,
       updatedAt: Date.parse(r.updated_at) || 0
     }
   })

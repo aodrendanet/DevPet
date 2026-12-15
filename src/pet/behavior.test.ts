@@ -7,6 +7,7 @@ import {
   type World,
   animationFor,
   createPet,
+  cuddle,
   dragTo,
   grab,
   isMoving,
@@ -314,5 +315,24 @@ describe('humeurs (Phase 3)', () => {
     grab(pet)
     react(pet, 'panic', seq(0.5))
     expect(pet.state).toBe('dragged')
+  })
+})
+
+describe('caresse', () => {
+  it('un clic sans déplacer le pet : il reste au sol et sourit, sans tomber', () => {
+    const pet = petAt('walk')
+    grab(pet)
+    pet.body.y -= 3
+    cuddle(pet, world, seq(0.5))
+    expect(pet.state).toBe('happy')
+    expect(pet.body.y).toBe(floorY(world))
+    run(pet, 6)
+    expect(['idle', 'walk', 'sit']).toContain(pet.state)
+  })
+
+  it('sans effet si on ne le tient pas', () => {
+    const pet = petAt('idle')
+    cuddle(pet, world, seq(0.5))
+    expect(pet.state).toBe('idle')
   })
 })

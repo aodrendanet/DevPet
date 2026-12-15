@@ -1,5 +1,5 @@
 // Point d'entrée du process main : démarrage, état de l'app, cycle de vie.
-import { BrowserWindow, ClipboardItem, Notification, app, clipboard, dialog, ipcMain, powerMonitor } from 'electron'
+import { BrowserWindow, ClipboardItem, Menu, Notification, app, clipboard, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import type { LiveStatus } from '@shared/activity'
 import type { TreatKind } from '@shared/friends'
@@ -9,6 +9,8 @@ import { type AppConfig, normalizeConfig, normalizeIntegrations, normalizeTracki
 import { JsonStore } from '@storage/json-store'
 import { normalizeGame } from '@game/game'
 import { buildPayload } from '@game/friends'
+import { normalizeNews, updateNews } from '@game/news'
+import { buildCard } from '@game/profile'
 import { normalizeActivity } from '@tracker/activity-log'
 import { dayKey } from '@tracker/day'
 import { type ForegroundSource, createForegroundSource } from '@tracker/foreground'
@@ -25,6 +27,7 @@ import { setupFriends } from './friends'
 import { obsRoutes } from '../integrations/obs-overlay'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
+import { PetVoice } from './pet-voice'
 import { type AppTray, createTray } from './tray'
 
 // Références au niveau du module : sans elles, le ramasse-miettes pourrait détruire le tray
@@ -57,9 +60,12 @@ async function bootstrap(): Promise<void> {
   // Partie (pièces, XP, boutique, succès) : fichier séparé, pour qu'une erreur ici ne touche
   // jamais l'historique d'activité.
   const gameStore = new JsonStore(join(userData, 'game.json'), (raw) => normalizeGame(raw, dayKey(new Date())), 2_000)
+  // Fil d'actualité entre amis (déduit sur ce PC).
+  const newsStore = new JsonStore(join(userData, 'friends-news.json'), normalizeNews, 2_000)
   let config: AppConfig = await configStore.load()
   const activity = await activityStore.load()
   const gameState = await gameStore.load()
+  const news = await newsStore.load()
 
   /** Seule façon de modifier la config : on sauvegarde et on rafraîchit le menu à chaque fois. */
   const updateConfig = (patch: Partial<AppConfig>): void => {
@@ -99,9 +105,28 @@ async function bootstrap(): Promise<void> {
   // ─── Humeur du pet ─────────────────────────────────────────────────────────────────────────
   const mood = new MoodController(
     trk,
-    { mood: (m) => overlay?.send(IPC.mood, m), react: (r) => overlay?.send(IPC.react, r) },
+    {
+      mood: (m) => overlay?.send(IPC.mood, m),
+      react: (r) => overlay?.send(IPC.react, r),
+      committed: () => voice.cue('commit')
+    },
     () => powerMonitor.getSystemIdleTime()
   )
+
+  const notify = (title: string, body: string, tab?: string): void => {
+    if (!config.notifications || !Notification.isSupported()) return
+    const n = new Notification({ title, body, silent: true })
+    if (tab) n.on('click', () => openStatsWindow(tab))
+    n.show()
+  }
+  const voice: PetVoice = new PetVoice({
+    bubbles: () => config.bubbles,
+    breaks: () => config.breaks,
+    mood: () => mood.current,
+    streak: () => game.view().streak.current,
+    say: (text) => overlay?.send(IPC.fx, { kind: 'say', text }),
+    notifyBreak: () => notify('Time for a short break', 'You have been coding for a while. Stretch, drink, look far away.')
+  })
 
   // ─── Partie : récompenses, boutique, succès ────────────────────────────────────────────────
   const game = new GameController(trk, gameState, {
@@ -109,9 +134,8 @@ async function bootstrap(): Promise<void> {
     appearance: (a) => overlay?.send(IPC.appearance, a),
     react: (r) => mood.react(r),
     fx: (fx) => overlay?.send(IPC.fx, fx),
-    notify: (title, body) => {
-      if (config.notifications && Notification.isSupported()) new Notification({ title, body, silent: true }).show()
-    },
+    notify,
+    cue: (cue) => voice.cue(cue),
     view: (v) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.game, v)
   }, () => config.tracking.folders.length > 0)
 
@@ -122,7 +146,10 @@ async function bootstrap(): Promise<void> {
     appearance: () => game.appearance(),
     mood: () => mood.current
   })
-  const integ = new Integrations((event) => mood.react(event === 'build-failed' ? 'panic' : 'happy'), obsRoutes(obs))
+  const integ = new Integrations((event) => {
+    mood.react(event === 'build-failed' ? 'panic' : 'happy')
+    voice.cue(event === 'build-failed' ? 'build-failed' : 'build-passed')
+  }, obsRoutes(obs))
   integrations = integ
   await integ.apply(config.integrations)
 
@@ -130,6 +157,7 @@ async function bootstrap(): Promise<void> {
   trk.onStatus((status: LiveStatus) => {
     // Les fenêtres stats/réglages ouvertes reçoivent l'état chaque seconde ; fermées : rien.
     if (hasOpenAppWindow()) broadcastToAppWindows(APP_IPC.status, status)
+    voice.onStatus(status)
     const now = Date.now()
     if (now - lastTooltipAt >= 15_000) {
       lastTooltipAt = now
@@ -144,7 +172,23 @@ async function bootstrap(): Promise<void> {
     integrations: config.integrations,
     integrationsError: integ.error,
     notifications: config.notifications,
-    autoStart: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null
+    autoStart: app.isPackaged ? app.getLoginItemSettings().openAtLogin : null,
+    pet: config.pet,
+    bubbles: config.bubbles,
+    breaks: config.breaks
+  })
+  ipcMain.handle(APP_IPC.setPet, (_e, raw: unknown) => {
+    const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+    // Revalidé comme un fichier de config : bornes, échelle entière, champs absents inchangés.
+    const next = normalizeConfig({
+      ...config,
+      pet: { scale: r.scale ?? config.pet.scale, walkSpeed: r.walkSpeed ?? config.pet.walkSpeed },
+      bubbles: r.bubbles ?? config.bubbles,
+      breaks: r.breaks ?? config.breaks
+    })
+    updateConfig({ pet: next.pet, bubbles: next.bubbles, breaks: next.breaks })
+    overlay?.send(IPC.petSettings, config.pet)
+    return appSettings()
   })
   ipcMain.handle(APP_IPC.setNotifications, (_e, enabled: unknown) => {
     updateConfig({ notifications: enabled === true })
@@ -205,11 +249,15 @@ async function bootstrap(): Promise<void> {
       })
     },
     broadcast: (status) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.friends, status),
-    notifyRequest: (username) => {
-      if (!config.notifications || !Notification.isSupported()) return
-      const n = new Notification({ title: 'New friend request', body: `${username} wants to be your friend on Devpet.`, silent: true })
-      n.on('click', () => openStatsWindow('Friends'))
-      n.show()
+    notifyRequest: (username) => notify('New friend request', `${username} wants to be your friend on Devpet.`, 'Friends'),
+    card: () => buildCard(game.view(), game.appearance()),
+    onBoard: (board) => {
+      const fresh = updateNews(news, board, Date.now())
+      newsStore.save(news)
+      const passed = fresh.filter((n) => n.kind === 'passed-me').map((n) => n.username)
+      if (passed.length === 0) return
+      notify(`${passed.join(', ')} just passed you`, 'You lost a place in the weekly leaderboard. Time to code?', 'Friends')
+      voice.cue('overtaken')
     },
     room: () => (config.roomOpen ? game.view().room.layout : null),
     setRoomOpen: (roomOpen) => updateConfig({ roomOpen }),
@@ -219,15 +267,8 @@ async function bootstrap(): Promise<void> {
       if (!latest) return
       mood.react('happy')
       overlay?.send(IPC.fx, { kind: 'treat', treat: latest.kind })
-      if (!config.notifications || !Notification.isSupported()) return
       const others = treats.length - 1
-      const n = new Notification({
-        title: 'Your pet had a visitor',
-        body: `${latest.username} ${TREAT_TEXT[latest.kind]}.${others ? ` And ${others} more.` : ''}`,
-        silent: true
-      })
-      n.on('click', () => openStatsWindow('Home'))
-      n.show()
+      notify('Your pet had a visitor', `${latest.username} ${TREAT_TEXT[latest.kind]}.${others ? ` And ${others} more.` : ''}`, 'Home')
     }
   })
 
@@ -255,6 +296,12 @@ async function bootstrap(): Promise<void> {
   })
   ipcMain.handle(APP_IPC.buyFurniture, (_e, id: unknown) => game.buyFurniture(String(id)))
   ipcMain.handle(APP_IPC.setFocus, (_e, minutes: unknown) => game.setFocus(typeof minutes === 'number' ? minutes : null))
+  ipcMain.handle(APP_IPC.setPetName, (_e, name: unknown) => game.setPetName(name))
+  ipcMain.handle(APP_IPC.setVibe, (_e, vibe: unknown) => game.setVibe(vibe))
+  ipcMain.handle(APP_IPC.plant, (_e, pot: unknown, id: unknown) => game.plant(Number(pot), String(id)))
+  ipcMain.handle(APP_IPC.harvest, (_e, pot: unknown) => game.harvest(Number(pot)))
+  ipcMain.handle(APP_IPC.submitScore, (_e, score: unknown) => game.submitScore(Number(score)))
+  ipcMain.handle(APP_IPC.getNews, () => (friends.status().signedIn ? news.items : []))
   ipcMain.handle(APP_IPC.openSettings, () => openSettingsWindow())
   ipcMain.handle(APP_IPC.equip, (_e, slot: unknown, id: unknown) =>
     game.equip(String(slot), typeof id === 'string' ? id : null)
@@ -289,6 +336,37 @@ async function bootstrap(): Promise<void> {
     updateConfig({ petVisible: visible })
   }
 
+  // Clic sur le pet : une caresse. Clic droit : son menu.
+  let lastPet = 0
+  ipcMain.on(IPC.petted, (e) => {
+    const now = Date.now()
+    if (e.sender !== overlay?.win.webContents || now - lastPet < 500) return
+    lastPet = now
+    game.petted()
+  })
+  ipcMain.on(IPC.menu, (e) => {
+    if (e.sender !== overlay?.win.webContents) return
+    const { running, options } = game.view().focus
+    // Ouvert par l'icône de la zone de notification : la fenêtre du pet ne prend jamais le focus, et
+    // sous Windows un menu sans fenêtre active ne se referme pas quand on clique ailleurs.
+    const menu = Menu.buildFromTemplate([
+      { label: game.petName, enabled: false },
+      { type: 'separator' },
+      running
+        ? { label: `Stop focus (${Math.max(1, Math.ceil((running.endsAt - Date.now()) / 60_000))} min left)`, click: () => void game.setFocus(null) }
+        : { label: 'Start a focus session', submenu: options.map((o) => ({ label: `${o.minutes} minutes`, click: () => void game.setFocus(o.minutes) })) },
+      { label: 'Visit the room', click: () => openStatsWindow('Home') },
+      { label: 'Open the garden', click: () => openStatsWindow('Garden') },
+      { label: 'Play Hotfix', click: () => openStatsWindow('Arcade') },
+      { label: 'Friends', click: () => openStatsWindow('Friends') },
+      { type: 'separator' },
+      { label: 'Stats…', click: () => openStatsWindow() },
+      { label: 'Settings…', click: () => openSettingsWindow() },
+      { label: 'Hide pet', click: () => setPetVisible(false) }
+    ])
+    tray?.popUp(menu)
+  })
+
   tray = createTray(trayIconPath, {
     isPetVisible: () => config.petVisible,
     setPetVisible,
@@ -320,6 +398,7 @@ async function bootstrap(): Promise<void> {
     game.save()
     activityStore.flushSync()
     gameStore.flushSync()
+    newsStore.flushSync()
     configStore.flushSync()
   })
 }

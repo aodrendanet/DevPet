@@ -35,7 +35,7 @@ export class PetRenderer {
     private readonly canvas: HTMLCanvasElement,
     private layers: readonly SpriteSheet[],
     /** Échelle souhaitée en pixels CSS par pixel de sprite (config `pet.scale`). */
-    private readonly artScale: number
+    private artScale: number
   ) {
     const ctx = canvas.getContext('2d', { alpha: true })
     if (!ctx) throw new Error('Canvas 2D indisponible')
@@ -70,6 +70,12 @@ export class PetRenderer {
     // Échelle ENTIÈRE en pixels physiques : à 125 % de zoom Windows, scale 3 → 4 px physiques
     // par pixel de sprite (plutôt que 3,75 qui donnerait des pixels de tailles inégales).
     this.deviceScale = Math.max(1, Math.round(this.artScale * dpr))
+  }
+
+  /** Nouvelle taille (réglages) ; à appeler avant de recalculer la fenêtre. */
+  setScale(scale: number): void {
+    this.artScale = scale
+    this.setPixelRatio(this.dpr)
   }
 
   /** Pixels physiques par pixel de sprite (sert au calque des effets). */

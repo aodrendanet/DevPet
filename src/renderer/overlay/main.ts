@@ -17,6 +17,7 @@ import {
   type World,
   animationFor,
   createPet,
+  cuddle,
   dragTo,
   grab,
   nextWake,
@@ -171,6 +172,8 @@ async function main(): Promise<void> {
   // En coordonnées ÉCRAN (screenX/Y) : la fenêtre bouge sous le curseur pendant le drag,
   // donc clientX/Y (relatifs à la fenêtre) ne sont pas un repère stable.
   let grabDx = 0
+  /** Point et moment du clic : sans mouvement ni attente, c'est une caresse. */
+  let press = { x: 0, y: 0, t: 0, onFloor: false }
   let grabDy = 0
 
   window.addEventListener('pointerdown', (e) => {
@@ -180,6 +183,7 @@ async function main(): Promise<void> {
     // On garde le point exact où on a attrapé le pet (pas de "saut" sous le curseur).
     grabDx = e.screenX - workArea.x - pet.body.x
     grabDy = e.screenY - workArea.y - pet.body.y
+    press = { x: e.screenX, y: e.screenY, t: e.timeStamp, onFloor: pet.state !== 'falling' }
     grab(pet)
     drag.reset()
     drag.push(e.timeStamp / 1000, e.screenX, e.screenY)
@@ -195,14 +199,25 @@ async function main(): Promise<void> {
 
   const endDrag = (e: PointerEvent): void => {
     if (pet.state !== 'dragged') return
-    const v = drag.velocity(e.timeStamp / 1000) // vitesse des ~100 dernières ms → on peut le lancer
-    release(pet, v.vx, v.vy)
+    const still = Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5 && e.timeStamp - press.t < 350
+    if (e.type === 'pointerup' && still && press.onFloor) {
+      cuddle(pet, world, Math.random)
+      fx.play({ kind: 'pet' })
+      api.petted()
+    } else {
+      const v = drag.velocity(e.timeStamp / 1000) // vitesse des ~100 dernières ms → on peut le lancer
+      release(pet, v.vx, v.vy)
+    }
     document.body.classList.remove('dragging')
     setInteractive(renderer.hitTest(e.clientX, e.clientY))
     loop.wake()
   }
   window.addEventListener('pointerup', endDrag)
   window.addEventListener('pointercancel', endDrag)
+  window.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    if (renderer.hitTest(e.clientX, e.clientY)) api.openMenu()
+  })
 
   // ---------------------------------------------------------------- humeur (Phase 3)
   // Le main n'envoie que les changements : aucun réveil périodique de cette fenêtre.
@@ -228,6 +243,14 @@ async function main(): Promise<void> {
     workArea = wa
     relayout()
     loop.wake() // le pet peut se retrouver en l'air ou hors zone : la simulation le recale
+  })
+  // Taille ou vitesse changée dans les réglages : le pet se recale sur le sol.
+  api.onPetSettings((settings) => {
+    world.walkSpeed = settings.walkSpeed
+    renderer.setScale(settings.scale)
+    relayout()
+    renderer.invalidate()
+    loop.wake()
   })
   // Changement de DPI (mise à l'échelle Windows) : la taille du pet en DIP change.
   window.addEventListener('resize', () => {

@@ -28,6 +28,7 @@ export interface ObsState {
   streak: number
   level: number
   stageName: string
+  petName: string
 }
 
 export interface ObsSprites {
@@ -37,6 +38,9 @@ export interface ObsSprites {
   animations: Record<string, { row: number; frames: number; fps: number; loop: boolean }>
   /** Calques dans l'ordre de dessin (corps du stade, puis cosmétiques), en data URLs PNG. */
   layers: string[]
+  /** Aura : images successives ([x, y, l, h, couleur, opacité]), en pixels de sprite ; vide : aucune. */
+  aura: Array<Array<[number, number, number, number, string, number]>>
+  auraFps: number
 }
 
 export interface ObsSource {
@@ -127,6 +131,8 @@ export const OBS_PAGE = `<!doctype html>
   if (params.get('stats') === '0') document.getElementById('stats').classList.add('hidden')
   const canvas = document.getElementById('pet')
   const ctx = canvas.getContext('2d')
+  const M = 10 // marge autour du pet : l'aura déborde
+  let lastAura = -1
   let sprites = null, images = [], appearanceKey = null, animation = 'idle', lastFrame = -1, started = performance.now()
 
   const get = (path) => fetch(path + '?token=' + encodeURIComponent(token), { cache: 'no-store' })
@@ -147,8 +153,8 @@ export const OBS_PAGE = `<!doctype html>
       const img = new Image(); img.onload = () => ok(img); img.onerror = ko; img.src = src
     })))
     sprites = s; images = imgs; lastFrame = -1
-    canvas.width = s.frameWidth * scale
-    canvas.height = s.frameHeight * scale
+    canvas.width = (s.frameWidth + 2 * M) * scale
+    canvas.height = (s.frameHeight + M) * scale
     ctx.imageSmoothingEnabled = false
   }
 
@@ -158,11 +164,19 @@ export const OBS_PAGE = `<!doctype html>
       const n = Math.floor(((now - started) / 1000) * anim.fps)
       const frame = anim.loop ? n % anim.frames : Math.min(n, anim.frames - 1)
       const key = anim.row * 1000 + frame
-      if (key !== lastFrame) {
+      const aura = sprites.aura.length ? Math.floor((now / 1000) * sprites.auraFps) % sprites.aura.length : -1
+      if (key !== lastFrame || aura !== lastAura) {
         lastFrame = key
+        lastAura = aura
         const fw = sprites.frameWidth, fh = sprites.frameHeight
         ctx.clearRect(0, 0, canvas.width, canvas.height)
-        for (const img of images) ctx.drawImage(img, frame * fw, anim.row * fh, fw, fh, 0, 0, fw * scale, fh * scale)
+        for (const c of aura < 0 ? [] : sprites.aura[aura]) {
+          ctx.globalAlpha = c[5]
+          ctx.fillStyle = c[4]
+          ctx.fillRect((c[0] + M) * scale, (c[1] + M) * scale, c[2] * scale, c[3] * scale)
+        }
+        ctx.globalAlpha = 1
+        for (const img of images) ctx.drawImage(img, frame * fw, anim.row * fh, fw, fh, M * scale, M * scale, fw * scale, fh * scale)
       }
     }
     // ~10 images/s suffisent pour du pixel art à 2–8 fps.
@@ -175,8 +189,8 @@ export const OBS_PAGE = `<!doctype html>
       if (s.appearanceKey !== appearanceKey) { await loadSprites(); appearanceKey = s.appearanceKey }
       if (s.animation !== animation) { animation = s.animation; started = performance.now(); lastFrame = -1 }
       text('time', fmt(s.todaySeconds) + ' today')
-      text('status', s.coding ? 'Coding' + (s.language ? ' · ' + s.language : '') : s.stageName + ' · level ' + s.level)
-      text('details', '🔥 ' + s.streak + ' day streak · ' + s.commits + ' commits · +' + s.linesAdded + ' / −' + s.linesRemoved)
+      text('status', s.coding ? 'Coding' + (s.language ? ' in ' + s.language : '') : s.petName + ', level ' + s.level)
+      text('details', s.streak + ' day streak, ' + s.commits + (s.commits === 1 ? ' commit, +' : ' commits, +') + s.linesAdded + ' / −' + s.linesRemoved + ' lines')
     } catch (e) {
       // App fermée ou serveur coupé : on garde le dernier affichage et on réessaie.
     }

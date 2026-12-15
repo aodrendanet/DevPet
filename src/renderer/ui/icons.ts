@@ -27,6 +27,83 @@ export const ICON_PALETTE: Record<string, string> = {
 }
 
 const ICON_GRIDS = {
+  gamepad: [
+    '.........',
+    '.kk...kk.',
+    'kllkkkllk',
+    'klkllllrk',
+    'kkkklbllk',
+    'klklllllk',
+    'kllkkkllk',
+    'kdk...kdk',
+    '.k.....k.'
+  ],
+  book: [
+    '.........',
+    '.kkk.kkk.',
+    'kwwwkwwwk',
+    'kwddkddwk',
+    'kwwwkwwwk',
+    'kwddkdwwk',
+    'kBBBkBBBk',
+    '.kkkkkkk.',
+    '.........'
+  ],
+  pencil: [
+    '......kk.',
+    '.....kpkk',
+    '....kykpk',
+    '...kyYyk.',
+    '..kyYyk..',
+    '.kyYyk...',
+    '.ksyk....',
+    '.kksk....',
+    '.kk......'
+  ],
+  leaf: [
+    '.....kkkk',
+    '...kkggGk',
+    '..kggggGk',
+    '.kggggGGk',
+    '.kgggGgGk',
+    '.kggGggk.',
+    '..kGggk..',
+    '.kNkkk...',
+    'kNk......'
+  ],
+  tulip: [
+    '.k..k..k.',
+    'krkkrkkrk',
+    'krrkrkrrk',
+    'krrrrrrRk',
+    '.krrrrRk.',
+    '..kkgkk..',
+    'kgkkgkkgk',
+    '.kggggGk.',
+    '..kkkkk..'
+  ],
+  hand: [
+    '...k.k...',
+    '.kkskskk.',
+    '.kskskskk',
+    '.ksksksks',
+    'kksssssss',
+    'ksssssssk',
+    '.ksssssnk',
+    '..ksssnk.',
+    '...kkkk..'
+  ],
+  news: [
+    '.kkkkkkk.',
+    'kwwwwwwwk',
+    'kwkkkwdwk',
+    'kwkbkwwwk',
+    'kwkkkwdwk',
+    'kwwwwwwwk',
+    'kwddddwwk',
+    'kwwwwwwwk',
+    '.kkkkkkk.'
+  ],
   home: [
     '....k....',
     '...krk...',

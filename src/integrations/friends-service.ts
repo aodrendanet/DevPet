@@ -7,7 +7,10 @@
 //
 // Pièces : l'aménagement n'est envoyé que si le joueur a ouvert sa pièce (deps.room() non null) ;
 // la refermer l'efface du serveur. Les attentions reçues sont relevées toutes les 3 min.
-import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard, ReceivedTreat, TreatKind } from '@shared/friends'
+//
+// Profils : la carte (nom du pet, humeur, records…) part quand elle change. Chaque classement reçu est
+// aussi passé à `onBoard`, qui en tire le fil d'actualité.
+import type { FriendCard, FriendEntry, FriendsResult, FriendsStatus, Leaderboard, ReceivedTreat, TreatKind } from '@shared/friends'
 import type { RoomLayout } from '@shared/room'
 import {
   type StatsPayload,
@@ -18,6 +21,7 @@ import {
   samePayload,
   usernameError
 } from '../game/friends'
+import { parseCard } from '../game/profile'
 
 export interface FriendsBackend {
   /** Session enregistrée (restaurée au démarrage), ou null. */
@@ -45,6 +49,9 @@ export interface FriendsBackend {
   room(userId: string): Promise<unknown>
   sendTreat(userId: string, kind: TreatKind): Promise<void>
   treats(): Promise<ReceivedTreat[]>
+  pushCard(userId: string, card: FriendCard): Promise<void>
+  /** Cartes BRUTES (la sienne et celles de ses amis), à valider avant de s'en servir. */
+  cards(): Promise<Array<{ user_id: string; card: unknown }>>
 }
 
 export interface FriendsDeps {
@@ -59,6 +66,9 @@ export interface FriendsDeps {
   /** Dernière attention déjà annoncée (gardée d'un lancement à l'autre). */
   lastTreat?: { get(): number; set(id: number): void }
   onTreats?(treats: ReceivedTreat[]): void
+  card?(): FriendCard
+  /** Classement tout juste reçu (fenêtre ouverte, ou toutes les 15 min). */
+  onBoard?(board: Leaderboard): void
   now?(): number
 }
 
@@ -80,7 +90,7 @@ export function friendlyError(err: unknown): string {
   if (/invalid login credentials/i.test(msg)) return 'Wrong email or password.'
   if (/already registered|already been registered/i.test(msg)) return 'An account already exists with this email. Log in instead.'
   if (/email not confirmed/i.test(msg)) return 'Confirm your email first (check your inbox), then log in.'
-  if (isMissing(err)) return "The friends server doesn't support rooms yet. Its owner needs to run supabase/migrations/003-rooms.sql."
+  if (isMissing(err)) return "The friends server doesn't support this yet. Its owner needs to run the latest files of supabase/migrations (003-rooms.sql, 004-cards.sql)."
   if (/rate limit/i.test(msg)) return 'Too many attempts. Wait a few minutes and try again.'
   return msg || 'Something went wrong.'
 }
@@ -96,6 +106,8 @@ export class FriendsService {
   /** Dernière pièce envoyée (JSON) ; undefined : on ne sait pas ce qu'a le serveur. */
   private lastRoom: string | null | undefined
   private roomsAvailable = true
+  private lastCard: string | null = null
+  private cardsAvailable = true
   private syncing: Promise<void> | null = null
   private incoming = new Set<string>()
   /** Pas de notification pour les demandes déjà là au démarrage / à la connexion. */
@@ -113,7 +125,8 @@ export class FriendsService {
       error: this.error,
       incomingRequests: this.incoming.size,
       roomOpen: this.deps.room ? this.deps.room() !== null : false,
-      roomsAvailable: this.roomsAvailable
+      roomsAvailable: this.roomsAvailable,
+      cardsAvailable: this.cardsAvailable
     }
   }
 
@@ -258,10 +271,13 @@ export class FriendsService {
   async leaderboard(): Promise<Leaderboard | { error: string }> {
     const backend = this.deps.backend
     if (!backend || !this.user) return { error: 'Not signed in.' }
-    await this.sync()
+    await Promise.all([this.sync(), this.syncCard()])
+    const user = this.user
     try {
-      const [rows, rooms] = await Promise.all([backend.rows(), this.rooms(() => backend.openRooms(), [])])
-      return rankLeaderboard(rows, this.deps.payload().week_key, this.user?.id ?? null, rooms)
+      const [rows, rooms, cards] = await Promise.all([backend.rows(), this.rooms(() => backend.openRooms(), []), this.cards()])
+      const board = rankLeaderboard(rows, this.deps.payload().week_key, user?.id ?? null, rooms, cards)
+      if (this.user === user) this.deps.onBoard?.(board)
+      return board
     } catch (err) {
       return { error: friendlyError(err) }
     }
@@ -286,6 +302,43 @@ export class FriendsService {
     if (v === this.roomsAvailable) return
     this.roomsAvailable = v
     this.emit()
+  }
+
+  /** Cartes validées des joueurs visibles (vide si le serveur n'a pas la table). */
+  private async cards(): Promise<Map<string, FriendCard>> {
+    try {
+      const list = await this.deps.backend!.cards()
+      this.setCardsAvailable(true)
+      return new Map(list.flatMap((c) => {
+        const card = parseCard(c.card)
+        return card ? [[c.user_id, card] as const] : []
+      }))
+    } catch (err) {
+      if (isMissing(err)) this.setCardsAvailable(false)
+      return new Map()
+    }
+  }
+
+  private setCardsAvailable(v: boolean): void {
+    if (v === this.cardsAvailable) return
+    this.cardsAvailable = v
+    this.emit()
+  }
+
+  /** Envoie ma carte si elle a changé (un échec n'empêche rien d'autre). */
+  async syncCard(): Promise<void> {
+    const { backend, card: read } = this.deps
+    if (!backend || !this.user || !read) return
+    const card = read()
+    const json = JSON.stringify(card)
+    if (json === this.lastCard) return
+    try {
+      await backend.pushCard(this.user.id, card)
+      this.lastCard = json
+      this.setCardsAvailable(true)
+    } catch (err) {
+      if (isMissing(err)) this.setCardsAvailable(false)
+    }
   }
 
   /** Envoie ma pièce si elle a changé (ou l'efface si je viens de la refermer). */
@@ -366,9 +419,9 @@ export class FriendsService {
     }
   }
 
-  /** Toutes les 15 min : totaux (s'ils ont changé) et demandes d'ami reçues. */
+  /** Toutes les 15 min : totaux et carte (s'ils ont changé), classement, demandes d'ami reçues. */
   private async tick(): Promise<void> {
-    await this.sync()
+    await this.leaderboard()
     await this.syncRoom()
     await this.friendList()
   }
@@ -380,11 +433,13 @@ export class FriendsService {
     this.error = null
     this.lastPayload = null
     this.lastRoom = undefined
+    this.lastCard = null
     await this.sync()
     this.stop()
     await this.friendList()
     await this.syncRoom()
     await this.treats()
+    await this.leaderboard()
     if (!this.user) return
     this.timer = setInterval(() => void this.tick(), SYNC_EVERY_MS)
     // Serveur sans les pièces : inutile d'insister toutes les 3 min (tick() réessaiera).
@@ -403,6 +458,8 @@ export class FriendsService {
     this.incomingKnown = false
     this.lastRoom = undefined
     this.roomsAvailable = true
+    this.lastCard = null
+    this.cardsAvailable = true
     this.emit()
   }
 

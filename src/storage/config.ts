@@ -28,6 +28,9 @@ export interface AppConfig {
   roomOpen: boolean
   /** Dernière attention d'ami déjà annoncée. */
   lastTreat: number
+  /** Le pet parle dans une petite bulle ; il propose une pause après une longue session. */
+  bubbles: boolean
+  breaks: boolean
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -45,7 +48,9 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   notifications: true,
   autoStartConfigured: false,
   roomOpen: false,
-  lastTreat: 0
+  lastTreat: 0,
+  bubbles: true,
+  breaks: true
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -128,6 +133,8 @@ export function normalizeConfig(raw: unknown): AppConfig {
     notifications: bool(src.notifications, DEFAULT_CONFIG.notifications),
     autoStartConfigured: bool(src.autoStartConfigured, DEFAULT_CONFIG.autoStartConfigured),
     roomOpen: bool(src.roomOpen, DEFAULT_CONFIG.roomOpen),
-    lastTreat: Math.floor(num(src.lastTreat, 0, 0, Number.MAX_SAFE_INTEGER))
+    lastTreat: Math.floor(num(src.lastTreat, 0, 0, Number.MAX_SAFE_INTEGER)),
+    bubbles: bool(src.bubbles, DEFAULT_CONFIG.bubbles),
+    breaks: bool(src.breaks, DEFAULT_CONFIG.breaks)
   }
 }

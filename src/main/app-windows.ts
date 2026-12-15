@@ -7,7 +7,7 @@ import { type PageName, loadPage, lockNavigation, preloadPath, secureWebPreferen
 type AppPage = Extract<PageName, 'stats' | 'settings'>
 
 const SIZES: Record<AppPage, { width: number; height: number; title: string }> = {
-  stats: { width: 900, height: 760, title: 'Devpet — Stats' },
+  stats: { width: 960, height: 800, title: 'Devpet — Stats' },
   settings: { width: 640, height: 680, title: 'Devpet — Settings' }
 }
 

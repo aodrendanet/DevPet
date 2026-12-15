@@ -28,7 +28,8 @@ const state: ObsState = {
   linesRemoved: 3,
   streak: 5,
   level: 6,
-  stageName: 'Bloom'
+  stageName: 'Bloom',
+  petName: 'Pixel'
 }
 
 describe('obsAnimation', () => {
@@ -55,7 +56,7 @@ describe('routes OBS', () => {
         state: () => state,
         sprites: () => {
           spriteCalls++
-          return { frameWidth: 32, frameHeight: 32, animations: {}, layers: ['data:image/png;base64,AA=='] }
+          return { frameWidth: 32, frameHeight: 32, animations: {}, layers: ['data:image/png;base64,AA=='], aura: [], auraFps: 6 }
         }
       })
     })

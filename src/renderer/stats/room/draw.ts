@@ -91,7 +91,7 @@ export const isLit = (def: FurnitureDef, item: PlacedItem, dark: number): boolea
 export const isSwitch = (def: FurnitureDef): boolean => def.light !== undefined || def.live === 'music'
 
 // ─── Ciel ────────────────────────────────────────────────────────────────────────────────────
-function drawSky(ctx: Ctx, x: number, y: number, w: number, h: number, s: RoomScene): void {
+export function drawSky(ctx: Ctx, x: number, y: number, w: number, h: number, s: Pick<RoomScene, 'light' | 'weather' | 't'>): void {
   const { light, weather, t } = s
   const grey = weather === 'clear' ? 0 : weather === 'cloudy' ? 0.35 : 0.5
   const veil = mix('#7d8ea0', '#141a30', light.dark)

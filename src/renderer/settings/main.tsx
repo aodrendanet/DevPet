@@ -3,7 +3,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { CodeApp } from '@shared/activity'
-import type { AppSettings } from '@shared/ipc'
+import type { AppSettings, PetPatch } from '@shared/ipc'
 import type { TrackingSettings } from '@shared/types'
 import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
@@ -47,6 +47,8 @@ function SettingsApp(): React.JSX.Element {
   return (
     <>
       <h1>Settings</h1>
+
+      <PetSection settings={settings} onChange={setSettings} />
 
       <section className="panel">
         <h2>Tracking</h2>
@@ -152,10 +154,61 @@ function SettingsApp(): React.JSX.Element {
           Devpet counts <em>how many</em> keys and clicks you make, never <em>which</em> ones, and only listens while a
           code app is in front. It never reads window titles or commit messages; it only opens a new file to count its
           lines. Only durations and counters are saved, on this computer. Nothing is sent anywhere unless you create a
-          Friends account: then only your weekly totals (coding time, commits), streak, level and pet look are shared.
+          Friends account: then only your weekly totals (coding time, commits), streak, level and your pet (name, look,
+          mood, achievements, flowers, Hotfix scores) are shared, plus your room if you open it.
         </p>
       </section>
     </>
+  )
+}
+
+const SIZES = [
+  { scale: 2, label: 'Small' },
+  { scale: 3, label: 'Medium' },
+  { scale: 4, label: 'Large' },
+  { scale: 5, label: 'Huge' }
+]
+const SPEEDS = [
+  { walkSpeed: 22, label: 'Slow' },
+  { walkSpeed: 40, label: 'Normal' },
+  { walkSpeed: 75, label: 'Fast' }
+]
+
+function PetSection({ settings, onChange }: { settings: AppSettings; onChange(s: AppSettings): void }): React.JSX.Element {
+  const set = (patch: PetPatch): void => void window.devpetApp.setPet(patch).then(onChange)
+  return (
+    <section className="panel">
+      <h2>Pet</h2>
+      <div className="row">
+        <span className="setting-name">Size</span>
+        <div className="segmented grow">
+          {SIZES.map((s) => (
+            <button key={s.scale} aria-pressed={settings.pet.scale === s.scale} onClick={() => set({ scale: s.scale })}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row">
+        <span className="setting-name">Walking speed</span>
+        <div className="segmented grow">
+          {SPEEDS.map((s) => (
+            <button key={s.walkSpeed} aria-pressed={settings.pet.walkSpeed === s.walkSpeed} onClick={() => set({ walkSpeed: s.walkSpeed })}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row">
+        <input type="checkbox" id="bubbles" checked={settings.bubbles} onChange={(e) => set({ bubbles: e.target.checked })} />
+        <label htmlFor="bubbles">Let my pet talk in small speech bubbles</label>
+      </div>
+      <div className="row">
+        <input type="checkbox" id="breaks" checked={settings.breaks} onChange={(e) => set({ breaks: e.target.checked })} />
+        <label htmlFor="breaks">Suggest a break after 50 minutes of coding in a row</label>
+      </div>
+      <p className="muted small">Click your pet to cuddle it, drag it to move it, and right-click it for its menu.</p>
+    </section>
   )
 }
 

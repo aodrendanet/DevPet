@@ -1,6 +1,9 @@
-// Aperçu du pet (skin, évolution, cosmétiques) dans les fenêtres app, en CSS pur : calques
-// superposés, pixel art net. Animé par défaut (l'animation "idle" défile avec `steps()`, sans
-// JavaScript ni timer) ; les PNG sont servis comme fichiers (pas en data-URL).
+// Aperçu du pet (skin, évolution, cosmétiques) dans les fenêtres app : calques superposés en fond
+// CSS, pixel art net. Les PNG sont servis comme fichiers (pas en data-URL).
+//
+// L'animation avance avec un timer au rythme du dessin (2 à 8 images/s). Une animation CSS en
+// `steps()` montrerait la même chose, mais Chromium recompose alors la fenêtre 60 fois par seconde.
+import { useEffect, useRef } from 'react'
 import manifest from '@assets/pets/default/spritesheet.json'
 import { assetKey, planLayers } from '@game/look'
 
@@ -31,17 +34,30 @@ export function PetPreview(props: {
   const a = manifest.animations[props.anim ?? 'idle']
   const urls = petLayerUrls(props.stage, props.cosmetics)
   const animated = !props.still && a.frames > 1
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = root.current!
+    let frame = 0
+    const show = (): void => {
+      for (const layer of el.children) (layer as HTMLElement).style.backgroundPositionX = `${-frame * fw * scale}px`
+    }
+    show()
+    if (!animated || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = setInterval(() => {
+      if (document.hidden) return
+      frame = (frame + 1) % a.frames
+      show()
+    }, 1000 / a.fps)
+    return () => clearInterval(timer)
+  }, [a, animated, fw, scale])
   // Chaque calque est un fond CSS : la feuille entière, décalée sur la ligne de l'animation ;
   // `background-position-x` défile par sauts d'une frame (steps) pour l'animer.
   const style = {
     width: fw * scale,
-    height: fh * scale,
-    '--frames': a.frames,
-    '--frame-w': `${fw * scale}px`,
-    '--dur': `${a.frames / a.fps}s`
-  } as React.CSSProperties
+    height: fh * scale
+  }
   return (
-    <div className={`pet-preview ${animated ? 'animated' : ''} ${props.className ?? ''}`} style={style} aria-hidden>
+    <div ref={root} className={`pet-preview ${props.className ?? ''}`} style={style} aria-hidden>
       {urls.map((url, i) => (
         <div
           key={`${url}-${i}`}

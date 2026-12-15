@@ -1,4 +1,4 @@
-// Onglets "Home", "Shop" et "Achievements". Tout vient de la vue calculée par le main (GameView) :
+// Onglets "Home", "Shop" et "Awards" (succès). Tout vient de la vue calculée par le main (GameView) :
 // cette fenêtre n'invente aucun chiffre, elle affiche et transmet les clics.
 import { useState } from 'react'
 import closetUrl from '@assets/ui/closet.png'
@@ -35,7 +35,11 @@ export const ACHIEVEMENT_ICON: Record<string, IconName> = {
   'cozy-max': 'heart',
   'quests-10': 'quest',
   'quests-100': 'trophy',
-  'focus-10': 'target'
+  'focus-10': 'target',
+  'first-bloom': 'tulip',
+  herbarium: 'leaf',
+  'hotfix-1000': 'gamepad',
+  'cuddles-50': 'hand'
 }
 
 const OUTFIT_SLOTS: readonly SlotName[] = ['skin', 'head', 'face', 'neck', 'back', 'aura', 'trail']

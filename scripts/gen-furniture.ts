@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PNG } from 'pngjs'
 import { FLOOR, FURNITURE, ROOM_H, ROOM_W, SURFACES } from '../src/game/furniture'
+import { SPECIES } from '../src/game/garden'
 
 const INK = '#10201c'
 const rgb = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
@@ -422,6 +423,8 @@ const SURFACE_DRAW: Record<string, (a: Art) => void> = {
 
 const assets = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets')
 for (const def of FURNITURE) {
+  // Les plantes du jardin sont dessinées plus bas.
+  if (def.grown) continue
   const art = new Art(def.w, def.h)
   const draw = DRAW[def.id]
   if (!draw) throw new Error(`No drawing for ${def.id}`)
@@ -442,11 +445,146 @@ for (const s of SURFACES) {
   art.save(join(assets, 'room', `${s.id}.png`))
 }
 
+// ─── Jardin : cinq étapes par espèce (assets/garden/<espèce>-<0..4>.png), la dernière sert de meuble.
+
+interface PlantArt {
+  /** Couleurs du pot (base, clair, foncé). */
+  pot: [string, string, string]
+  /** Tige et feuilles (clair, base). */
+  leaf: [string, string]
+  /** Couleur du bouton. */
+  bud: string
+  /** Hauteur de la tige à la floraison (pixels au-dessus du pot). */
+  stem: number
+  flower: (a: Art) => void
+}
+
+const PLANTS: Record<string, PlantArt> = {
+  daisy: {
+    pot: ['#c8643a', '#e08352', '#94452a'],
+    leaf: [G.light, G.base],
+    bud: '#fff8e8',
+    stem: 8,
+    flower: (a) => a.r(5, 3, 6, 6, '#fff8e8').r(7, 2, 2, 8, '#fff8e8').r(4, 5, 8, 2, '#fff8e8').r(5, 8, 6, 1, '#e0d8c0').r(6, 4, 4, 4, '#ffd23f').r(6, 7, 4, 1, '#e09a20')
+  },
+  tulip: {
+    pot: ['#2f6fbf', '#5fb4ff', '#1f4a86'],
+    leaf: [G.light, G.dark],
+    bud: '#e2583e',
+    stem: 8,
+    flower: (a) => a.r(5, 2, 6, 7, '#e2583e').r(6, 2, 1, 1, '#e2583e').clear(6, 2, 1, 1).clear(9, 2, 1, 1).r(5, 3, 1, 5, '#ff8a6a').r(7, 2, 2, 6, '#ff6f4f').r(10, 3, 1, 6, '#9c2f2a').r(6, 9, 4, 1, '#9c2f2a')
+  },
+  glowcap: {
+    pot: ['#5d6f78', '#8699a2', '#3d4c55'],
+    leaf: ['#e8f6e0', '#a8c8b0'],
+    bud: '#52e0c8',
+    stem: 6,
+    flower: (a) => {
+      a.r(7, 8, 2, 8, '#e8f6e0').r(3, 12, 1, 4, '#c8e6d0').r(12, 11, 1, 5, '#c8e6d0')
+      a.r(5, 4, 6, 1, '#a8fff0').r(4, 5, 8, 2, '#52e0c8').r(3, 7, 10, 2, '#2aa898').r(6, 5, 2, 2, '#e8fffa').r(10, 6, 1, 1, '#e8fffa')
+      a.r(2, 10, 3, 1, '#52e0c8').r(1, 11, 5, 1, '#2aa898').r(11, 9, 3, 1, '#52e0c8').r(10, 10, 5, 1, '#2aa898')
+    }
+  },
+  sunflower: {
+    pot: ['#a8703f', '#c98f58', '#7d4f2b'],
+    leaf: [G.light, G.dark],
+    bud: '#ffb02e',
+    stem: 10,
+    flower: (a) => {
+      a.e(8, 6, 5, 5, '#ffd23f')
+      for (const [x, y] of [[8, 1], [7, 1], [3, 5], [3, 6], [12, 5], [12, 6], [4, 2], [11, 2], [4, 9], [11, 9]] as const) a.px(x, y, '#ffb02e')
+      a.e(8, 6, 2.7, 2.7, '#6d4326').r(7, 5, 1, 1, '#a8703f').r(9, 6, 1, 1, '#a8703f')
+    }
+  },
+  lavender: {
+    pot: ['#f0e0bc', '#fff8e8', '#b39b6e'],
+    leaf: ['#9cc08a', '#6a9468'],
+    bud: '#8f67da',
+    stem: 7,
+    flower: (a) => {
+      for (const [x, top, base] of [[4, 5, 15], [8, 2, 15], [12, 4, 15]] as const) {
+        a.r(x, top + 6, 1, base - top - 5, '#6a9468')
+        for (let i = 0; i < 6; i++) a.r(x - (i % 2), top + i, 2, 1, i % 2 ? '#b89af0' : '#8f67da')
+        a.px(x, top - 1, '#d8c4ff')
+      }
+    }
+  },
+  moonlily: {
+    pot: ['#3a4a86', '#6a80c8', '#232e5c'],
+    leaf: ['#6ab8a0', '#3a7f78'],
+    bud: '#c8d8ff',
+    stem: 8,
+    flower: (a) => {
+      a.r(7, 5, 2, 5, '#e8f0ff').r(2, 3, 2, 2, '#c8d8ff').r(3, 5, 3, 2, '#e8f0ff').r(5, 7, 2, 2, '#c8d8ff').r(12, 3, 2, 2, '#c8d8ff').r(10, 5, 3, 2, '#e8f0ff').r(9, 7, 2, 2, '#c8d8ff')
+      a.r(7, 1, 2, 4, '#ffffff').r(5, 2, 1, 4, '#8fa8f0').r(10, 2, 1, 4, '#8fa8f0').r(6, 3, 1, 5, '#ffffff').r(9, 3, 1, 5, '#e8f0ff').r(7, 6, 2, 2, '#ffe27a')
+    }
+  },
+  emberfern: {
+    pot: ['#3a2b2b', '#6a4a42', '#241818'],
+    leaf: ['#e2783e', '#9c3a2a'],
+    bud: '#ffb02e',
+    stem: 8,
+    flower: (a) => {
+      for (let i = 0; i < 7; i++) {
+        a.r(7 - i, 13 - Math.round(i * 1.4), 2, 2, i > 4 ? '#ffd23f' : i > 2 ? '#ff9a3c' : '#c8462e')
+        a.r(7 + i, 12 - Math.round(i * 1.2), 2, 2, i > 4 ? '#ffd23f' : i > 2 ? '#ff9a3c' : '#c8462e')
+      }
+      for (let y = 2; y < 15; y++) a.r(7, y, 2, 1, y < 5 ? '#fff1a8' : y < 9 ? '#ffb02e' : '#e2583e')
+      a.r(5, 5, 2, 1, '#ff9a3c').r(9, 4, 2, 1, '#ff9a3c').r(4, 8, 3, 1, '#e2583e').r(9, 8, 3, 1, '#e2583e')
+    }
+  },
+  byteblossom: {
+    pot: ['#c8901c', '#ffd23f', '#8a6414'],
+    leaf: ['#7fe8ff', '#2f8fbf'],
+    bud: '#ff6fd0',
+    stem: 7,
+    flower: (a) => {
+      a.r(6, 1, 4, 3, '#ff6fd0').r(6, 8, 4, 3, '#ff6fd0').r(3, 4, 3, 4, '#b07cff').r(10, 4, 3, 4, '#b07cff')
+      a.r(4, 2, 2, 2, '#7fe8ff').r(10, 2, 2, 2, '#7fe8ff').r(4, 8, 2, 2, '#7fe8ff').r(10, 8, 2, 2, '#7fe8ff')
+      a.r(6, 4, 4, 4, '#fff8e8').r(7, 5, 2, 2, '#ffd23f').r(6, 1, 4, 1, '#ffb3e6').r(1, 1, 1, 1, '#7fe8ff').r(14, 10, 1, 1, '#ff6fd0')
+    }
+  }
+}
+
+function drawPlant(id: string, step: number): Art {
+  const p = PLANTS[id]
+  if (!p) throw new Error(`No drawing for plant ${id}`)
+  const a = new Art(16, 24)
+  const [base, light, dark] = p.pot
+  const [leafLight, leaf] = p.leaf
+  const top = step >= 4 ? 16 - p.stem : step === 3 ? 17 - p.stem : step === 2 ? 11 : step === 1 ? 13 : 16
+  if (step > 0 && !(step === 4 && ['glowcap', 'lavender', 'emberfern'].includes(id))) {
+    a.r(7, top, 1, 16 - top, leafLight).r(8, top, 1, 16 - top, leaf)
+    if (step === 1) a.r(5, 12, 2, 1, leafLight).r(9, 12, 2, 1, leaf).r(5, 11, 1, 1, leafLight).r(10, 11, 1, 1, leaf)
+    else a.r(4, 13, 3, 1, leafLight).r(3, 12, 2, 1, leafLight).r(9, 12, 3, 1, leaf).r(11, 11, 2, 1, leaf).r(5, 14, 2, 1, leaf)
+    if (step === 2) a.r(5, 10, 2, 1, leafLight).r(9, 9, 2, 1, leaf).r(8, 10, 1, 1, leaf)
+    if (step === 3) a.r(6, top - 3, 4, 4, p.bud).r(7, top - 4, 2, 1, p.bud).r(6, top, 4, 1, leaf)
+  }
+  if (step === 4) p.flower(a)
+  a.r(4, 18, 8, 5, base).r(4, 18, 1, 4, light).r(11, 18, 1, 5, dark).r(4, 22, 8, 1, dark)
+  a.r(3, 16, 10, 2, light).r(3, 17, 10, 1, base)
+  if (step === 0) a.r(4, 15, 8, 1, '#5e3d24').r(7, 14, 2, 1, '#8a5c38')
+  return a.outline()
+}
+
+for (const s of SPECIES)
+  for (let step = 0; step < 5; step++) {
+    const art = drawPlant(s.id, step)
+    art.save(join(assets, 'garden', `${s.id}-${step}.png`))
+    if (step === 4) art.save(join(assets, 'furniture', `grown-${s.id}.png`))
+  }
+// Pot vide : il attend une graine.
+{
+  const a = new Art(16, 24)
+  a.r(4, 18, 8, 5, P.base).r(4, 18, 1, 4, P.light).r(11, 18, 1, 5, P.dark).r(4, 22, 8, 1, P.dark).r(3, 16, 10, 2, P.light).r(3, 17, 10, 1, P.base)
+  a.outline().save(join(assets, 'garden', 'empty.png'))
+}
+
 /** Planche de contrôle : `tsx scripts/gen-furniture.ts planche.png`. */
 const sheet = process.argv[2]
 if (sheet) {
   const K = 4
-  const out = new Art(300 * K, 260 * K)
+  const out = new Art(300 * K, 380 * K)
   out.r(0, 0, out.w, out.h, '#7f9a94')
   const blit = (src: PNG, x0: number, y0: number): void => {
     for (let y = 0; y < src.height * K; y++)
@@ -468,6 +606,17 @@ if (sheet) {
     x += def.w + 3
     row = Math.max(row, def.h)
   }
+  x = 2
+  y += row + 4
+  for (const s of SPECIES)
+    for (let step = 0; step < 5; step++) {
+      if (x + 16 > 298) {
+        x = 2
+        y += 26
+      }
+      blit(PNG.sync.read(readFileSync(join(assets, 'garden', `${s.id}-${step}.png`))), x, y)
+      x += 18
+    }
   out.save(sheet)
 }
 console.log(`${FURNITURE.length} furniture, ${SURFACES.length} surfaces written`)

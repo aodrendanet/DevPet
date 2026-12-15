@@ -1,6 +1,6 @@
 // Contrat IPC entre main et renderer : noms de canaux + forme de l'API exposée par le preload.
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
-import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard, ReceivedTreat, TreatKind } from './friends'
+import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard, NewsItem, ReceivedTreat, TreatKind, Vibe } from './friends'
 import type { DayStats, LiveStatus } from './activity'
 import type { ChestResult, GameView, PetAppearance, PetFx, SlotName } from './game'
 import type { PetMood, PetReaction } from './mood'
@@ -25,7 +25,13 @@ export const IPC = {
   /** main → renderer : stade d'évolution + cosmétiques portés. */
   appearance: 'overlay:appearance',
   /** main → renderer : effet de récompense à jouer (pièces, niveau, évolution…). */
-  fx: 'overlay:fx'
+  fx: 'overlay:fx',
+  /** main → renderer : taille et vitesse du pet (réglages). */
+  petSettings: 'overlay:pet-settings',
+  /** renderer → main (send) : le pet a été caressé (clic sans le déplacer). */
+  petted: 'overlay:petted',
+  /** renderer → main (send) : clic droit sur le pet. */
+  menu: 'overlay:menu'
 } as const
 
 export interface OverlayInitialState {
@@ -49,6 +55,9 @@ export interface DevpetOverlayApi {
   onReact(callback: (reaction: PetReaction) => void): () => void
   onAppearance(callback: (appearance: PetAppearance) => void): () => void
   onFx(callback: (fx: PetFx) => void): () => void
+  onPetSettings(callback: (pet: PetSettings) => void): () => void
+  petted(): void
+  openMenu(): void
 }
 
 // ─── Fenêtres "app" (réglages, stats) ────────────────────────────────────────────────────────
@@ -86,6 +95,19 @@ export const APP_IPC = {
   buyFurniture: 'app:buy-furniture',
   /** invoke : lancer (minutes) ou arrêter (null) le minuteur de concentration. */
   setFocus: 'app:set-focus',
+  /** invoke : nommer le pet ('' : sans nom). */
+  setPetName: 'app:set-pet-name',
+  /** invoke : humeur montrée aux amis (null : aucune). */
+  setVibe: 'app:set-vibe',
+  /** invoke : planter une graine dans un pot, cueillir une fleur. */
+  plant: 'app:plant',
+  harvest: 'app:harvest',
+  /** invoke : fin d'une partie du mini-jeu. */
+  submitScore: 'app:submit-score',
+  /** invoke : taille et vitesse du pet, bulles, rappels de pause. */
+  setPet: 'app:set-pet',
+  /** invoke : actualités des amis. */
+  getNews: 'app:get-news',
   /** invoke : ouvrir la fenêtre des réglages. */
   openSettings: 'app:open-settings',
   /** invoke : historique des N derniers jours (fenêtre de stats : semaine, récap). */
@@ -133,7 +155,14 @@ export interface AppSettings {
   notifications: boolean
   /** Lancement avec Windows ; null : indisponible (app non installée, mode dev). */
   autoStart: boolean | null
+  pet: PetSettings
+  /** Le pet parle dans une bulle ; il propose des pauses. */
+  bubbles: boolean
+  breaks: boolean
 }
+
+/** Réglages du pet modifiables depuis la fenêtre Settings (champs absents : inchangés). */
+export type PetPatch = Partial<PetSettings & { bubbles: boolean; breaks: boolean }>
 
 /** API exposée dans `window.devpetApp` par le preload des fenêtres réglages/stats. */
 export interface DevpetAppApi {
@@ -153,6 +182,14 @@ export interface DevpetAppApi {
   setRoom(layout: RoomLayout): Promise<GameView>
   buyFurniture(id: string): Promise<{ ok: boolean; reason?: string }>
   setFocus(minutes: number | null): Promise<GameView>
+  setPetName(name: string): Promise<GameView>
+  setVibe(vibe: Vibe | null): Promise<GameView>
+  plant(pot: number, speciesId: string): Promise<{ ok: boolean; reason?: string }>
+  harvest(pot: number): Promise<{ name: string; first: boolean } | null>
+  /** Renvoie `true` si c'est un nouveau record. */
+  submitScore(score: number): Promise<boolean>
+  setPet(patch: PetPatch): Promise<AppSettings>
+  getNews(): Promise<NewsItem[]>
   openSettings(): Promise<void>
   /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
   getHistory(days: number): Promise<Record<string, DayStats>>

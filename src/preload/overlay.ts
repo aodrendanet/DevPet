@@ -6,7 +6,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type DevpetOverlayApi } from '@shared/ipc'
 import { PET_MOODS, type PetMood, type PetReaction } from '@shared/mood'
 import type { PetAppearance, PetFx } from '@shared/game'
-import type { Rect } from '@shared/types'
+import type { PetSettings, Rect } from '@shared/types'
 
 /** Abonnement à un message main → renderer, avec désabonnement. */
 function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
@@ -27,7 +27,10 @@ const api: DevpetOverlayApi = {
   onReact: (callback) =>
     subscribe<unknown>(IPC.react, (r) => (r === 'happy' || r === 'panic') && callback(r as PetReaction)),
   onAppearance: (callback) => subscribe<PetAppearance>(IPC.appearance, callback),
-  onFx: (callback) => subscribe<PetFx>(IPC.fx, (fx) => isFx(fx) && callback(fx))
+  onFx: (callback) => subscribe<PetFx>(IPC.fx, (fx) => isFx(fx) && callback(fx)),
+  onPetSettings: (callback) => subscribe<PetSettings>(IPC.petSettings, callback),
+  petted: () => ipcRenderer.send(IPC.petted),
+  openMenu: () => ipcRenderer.send(IPC.menu)
 }
 
 /** Seuls les effets connus, avec des nombres raisonnables, passent. */
@@ -48,7 +51,11 @@ function isFx(v: unknown): v is PetFx {
     case 'streak':
       return n('days')
     case 'purchase':
+    case 'bloom':
+    case 'pet':
       return true
+    case 'say':
+      return typeof fx.text === 'string' && fx.text.length <= 40
     case 'treat':
       return isTreat(fx.treat)
     case 'chest':

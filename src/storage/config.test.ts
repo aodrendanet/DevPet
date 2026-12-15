@@ -20,7 +20,9 @@ describe('normalizeConfig', () => {
       notifications: true,
       autoStartConfigured: false,
       roomOpen: false, // rien n'est partagé sans le demander
-      lastTreat: 0
+      lastTreat: 0,
+      bubbles: true,
+      breaks: true
     })
   })
 

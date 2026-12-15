@@ -1,4 +1,5 @@
-// Fenêtre de stats (React) : Today (direct), Week (récap hebdo), Pet, Shop, Achievements, Friends.
+// Fenêtre de stats (React) : Today (direct), Home (pièce), Garden, Arcade, History, Shop, Awards,
+// Friends.
 import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { LiveStatus } from '@shared/activity'
@@ -6,8 +7,11 @@ import { formatDuration } from '@shared/format'
 import type { GameView } from '@shared/game'
 import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
+import { ArcadeTab } from './Arcade'
 import { Bars } from './Bars'
 import { FriendsTab } from './FriendsTab'
+import { GardenTab } from './Garden'
+import { PetName } from './PetName'
 import { ACHIEVEMENT_ICON, AchievementsTab, HomeTab, Pips, ShopTab } from './GameTabs'
 import { Amber, Coins, equippedIds } from './bits'
 import { PetPreview } from './PetPreview'
@@ -16,7 +20,7 @@ import { confetti, toast } from '../ui/celebrate'
 import { Toaster } from '../ui/Toaster'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/icons'
-import { Stat, Week } from './Week'
+import { HistoryTab, Stat } from './History'
 
 const STATE_LABEL: Record<LiveStatus['state'], string> = {
   coding: 'Coding',
@@ -28,14 +32,16 @@ const STATE_LABEL: Record<LiveStatus['state'], string> = {
 /** La journée de code commence à 4 h : on affiche les heures dans cet ordre. */
 const HOUR_ORDER = Array.from({ length: 24 }, (_, i) => (i + 4) % 24)
 
-const TABS = ['Today', 'Home', 'Week', 'Shop', 'Achievements', 'Friends'] as const
+const TABS = ['Today', 'Home', 'Garden', 'Arcade', 'History', 'Shop', 'Awards', 'Friends'] as const
 type Tab = (typeof TABS)[number]
 const TAB_ICON: Record<Tab, IconName> = {
   Today: 'clock',
-  Week: 'calendar',
   Home: 'home',
+  Garden: 'sprout',
+  Arcade: 'gamepad',
+  History: 'calendar',
   Shop: 'bag',
-  Achievements: 'trophy',
+  Awards: 'trophy',
   Friends: 'friends'
 }
 
@@ -84,6 +90,11 @@ function useCelebrations(game: GameView | null): void {
     for (const q of game.quests)
       if (q.done && before.quests.some((x) => x.id === q.id && !x.done))
         toast({ icon: 'quest', title: 'Quest done', body: `${q.name}. You won ${q.reward} coins.`, kind: 'success' })
+    game.garden.pots.forEach((p, i) => {
+      const old = before.garden.pots[i]
+      if (p?.step === 4 && old?.id === p.id && old.step < 4)
+        toast({ icon: 'tulip', title: `${p.name} in bloom`, body: 'Go pick it in the garden.', kind: 'gold' }, 6000)
+    })
     if (game.focus.done > before.focus.done) {
       confetti(undefined, 90)
       toast({ icon: 'target', title: 'Focus session complete', body: 'Nice work. Take a short break.', kind: 'gold' }, 6000)
@@ -128,7 +139,7 @@ function StatsApp(): React.JSX.Element {
           <PetPreview stage={game.stage.stage} cosmetics={equippedIds(game)} scale={2} />
         </div>
         <div className="grow">
-          <h1>Devpet</h1>
+          <PetName name={game.petName} />
           <div className="header-sub">
             <span className="level-badge">Lv {game.level.level}</span>
             <div className="progress xp mini" title={`${Math.floor(game.level.into)} / ${game.level.span} XP`}>
@@ -153,6 +164,11 @@ function StatsApp(): React.JSX.Element {
           <button key={t} role="tab" aria-selected={t === tab} onClick={() => setTab(t)}>
             <Icon name={TAB_ICON[t]} />
             {t}
+            {t === 'Garden' && game.garden.pots.some((p) => p?.step === 4) && (
+              <span className="count ready" title="A flower is ready">
+                !
+              </span>
+            )}
             {t === 'Friends' && (friends?.incomingRequests ?? 0) > 0 && (
               <span className="count" title="Friend requests">
                 {friends!.incomingRequests}
@@ -164,10 +180,12 @@ function StatsApp(): React.JSX.Element {
       {status.error && <div className="error-banner">{status.error}</div>}
       <div key={tab} className="tab-body">
         {tab === 'Today' && <Today status={status} game={game} appName={appName} />}
-        {tab === 'Week' && <Week todayKey={status.dayKey} today={status.today} appName={appName} />}
+        {tab === 'Garden' && <GardenTab game={game} coding={status.state === 'coding'} openHome={() => setTab('Home')} />}
+        {tab === 'Arcade' && <ArcadeTab game={game} />}
+        {tab === 'History' && <HistoryTab todayKey={status.dayKey} today={status.today} game={game} appName={appName} />}
         {tab === 'Home' && <HomeTab game={game} coding={status.state === 'coding'} openShop={() => setTab('Shop')} />}
         {tab === 'Shop' && <ShopTab game={game} />}
-        {tab === 'Achievements' && <AchievementsTab game={game} />}
+        {tab === 'Awards' && <AchievementsTab game={game} />}
         {tab === 'Friends' && <FriendsTab game={game} />}
       </div>
       <Toaster />

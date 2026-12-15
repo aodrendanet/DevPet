@@ -19,12 +19,12 @@ export const lookOf = (game: GameView): PetLook => {
   return { stage: game.stage.stage, cosmetics, ...effectsOf(game, cosmetics) }
 }
 
-/** Le pet d'un ami : le classement donne son stade et ses cosmétiques (pas ses effets). */
+/** Le pet d'un ami ; ses effets viennent de son profil, s'il en a un. */
 export const friendLook = (e: LeaderboardEntry): PetLook => ({
   stage: e.stage,
   cosmetics: e.cosmetics,
-  aura: null,
-  trail: null
+  aura: e.card?.aura ?? null,
+  trail: e.card?.trail ?? null
 })
 
 const PHASE = { night: 'Night', dawn: 'Sunrise', day: 'Daytime', dusk: 'Sunset' } as const
@@ -112,7 +112,7 @@ export function RoomPanel({ game, coding }: { game: GameView; coding: boolean })
         <Hearts cozy={cozy} />
         <span className="muted small grow">
           {outside()}
-          {guest && `. ${guest.username}'s pet is visiting.`}
+          {guest && `. ${guest.card?.petName ? `${guest.card.petName}, ${guest.username}'s pet,` : `${guest.username}'s pet`} is visiting.`}
         </span>
         <button onClick={() => void photo()} title="Copy a picture of the room">
           <Icon name="camera" /> Photo

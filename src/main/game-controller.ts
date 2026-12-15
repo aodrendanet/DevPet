@@ -2,6 +2,8 @@
 // (game.json), notifications, apparence du pet, fenêtre de stats.
 import type { LiveStatus } from '@shared/activity'
 import type { ChestResult, GameView, PetAppearance, PetFx } from '@shared/game'
+import type { Cue } from '@game/chatter'
+import { DEFAULT_NAME } from '@game/profile'
 import type { Slot } from '@shared/ipc'
 import type { PetReaction } from '@shared/mood'
 import { formatDuration } from '@shared/format'
@@ -17,6 +19,8 @@ export interface GameOutput {
   /** Effet de récompense au-dessus du pet. */
   fx(fx: PetFx): void
   notify(title: string, body: string): void
+  /** Occasion de dire quelque chose (le pet décide s'il parle). */
+  cue(cue: Cue): void
   /** Pousse la vue aux fenêtres ouvertes (no-op si aucune). */
   view(v: GameView): void
 }
@@ -61,7 +65,11 @@ export class GameController {
 
     tracker.onCredit((c) => {
       // Le temps compte pour la concentration même quand le plafond horaire de points est atteint.
-      if (c.source === 'time') this.codedSeconds += c.amount
+      if (c.source === 'time') {
+        this.codedSeconds += c.amount
+        this.viewDirty = true
+        this.handle(this.game.coded(c.amount))
+      }
       if (c.points <= 0) return
       this.handle(this.game.credit(c.points))
       this.viewDirty = true
@@ -83,6 +91,53 @@ export class GameController {
   view(): GameView {
     const view = this.game.view(this.dayKey)
     return { ...view, focus: { ...view.focus, running: this.focus.running } }
+  }
+
+  /** Nom à afficher (notifications, menu). */
+  get petName(): string {
+    return this.game.state.petName || DEFAULT_NAME
+  }
+
+  setPetName(name: unknown): GameView {
+    this.game.setPetName(name)
+    this.changed(false)
+    return this.view()
+  }
+
+  setVibe(vibe: unknown): GameView {
+    this.game.setVibe(vibe)
+    this.changed(false)
+    return this.view()
+  }
+
+  plant(pot: number, id: string): { ok: boolean; reason?: string } {
+    const result = this.game.plant(pot, id)
+    if (result.ok) this.changed(false)
+    return result
+  }
+
+  harvest(pot: number): { name: string; first: boolean } | null {
+    const result = this.game.harvest(pot)
+    if (result) {
+      this.handle(this.game.update(this.dayKey, Date.now(), this.hasProject()))
+      this.changed(false)
+      this.out.cue('harvest')
+    }
+    return result
+  }
+
+  submitScore(score: number): boolean {
+    const record = this.game.submitScore(score, this.dayKey)
+    this.handle(this.game.update(this.dayKey, Date.now(), this.hasProject()))
+    this.changed(false)
+    return record
+  }
+
+  /** Caresse sur le bureau (sauvegardée avec le reste, pas d'écriture à chaque clic). */
+  petted(): void {
+    this.game.cuddle()
+    this.viewDirty = true
+    this.out.cue('petted')
   }
 
   buy(id: string): { ok: boolean; reason?: string } {
@@ -184,13 +239,13 @@ export class GameController {
         case 'level-up':
           this.out.react('happy')
           this.out.fx({ kind: 'level-up', level: e.level })
-          this.out.notify(`Level ${e.level}!`, `Your pet is getting stronger. +${e.amber} amber.`)
+          this.out.notify(`Level ${e.level}!`, `${this.petName} is getting stronger. +${e.amber} amber.`)
           break
         case 'evolved':
           appearance = true
           this.out.react('happy')
           this.out.fx({ kind: 'evolve', stage: e.stage.stage })
-          this.out.notify(`Your pet evolved: ${e.stage.name}!`, `${e.stage.hours} hours of real coding. Impressive.`)
+          this.out.notify(`${this.petName} evolved: ${e.stage.name}!`, `${e.stage.hours} hours of real coding. Impressive.`)
           break
         case 'achievement':
           this.out.react('happy')
@@ -201,7 +256,7 @@ export class GameController {
           this.out.fx({ kind: 'streak', days: e.streak })
           this.out.notify(
             `${e.streak}-day streak`,
-            `Today counts! +${e.coins} coins, +${e.amber} amber. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`
+            `Today counts! +${e.coins} coins, +${e.amber} amber${e.seed ? `, and a ${e.seed} seed for the garden` : ''}. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`
           )
           break
         case 'quest':
@@ -209,8 +264,14 @@ export class GameController {
           this.out.fx({ kind: 'quest', reward: e.reward })
           this.out.notify(
             e.last ? 'All daily quests done!' : 'Quest done',
-            `${e.name}. +${e.reward} coins.`
+            `${e.name}. +${e.reward} coins${e.seed ? ` and a ${e.seed} seed` : ''}.`
           )
+          break
+        case 'bloom':
+          this.out.react('happy')
+          this.out.fx({ kind: 'bloom' })
+          this.out.notify(`Your ${e.name} is in bloom`, 'Pick it in the garden to put it in the room.')
+          this.out.cue('bloom')
           break
       }
     }

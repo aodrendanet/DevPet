@@ -1,13 +1,17 @@
 // Vue de la partie envoyée aux fenêtres (stats). Calculée par game/game.ts côté main : la
 // fenêtre affiche, elle ne calcule jamais les gains.
 
-import type { TreatKind } from './friends'
+import type { TreatKind, Vibe } from './friends'
 import type { RoomView } from './room'
 
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
 export type SlotName = 'skin' | 'back' | 'head' | 'face' | 'neck' | 'aura' | 'trail'
 
 export interface GameView {
+  /** Nom du pet ('' : pas encore choisi). */
+  petName: string
+  /** Humeur du moment, montrée aux amis. */
+  vibe: Vibe | null
   coins: number
   /** Deuxième monnaie : ouvre les coffres. */
   amber: number
@@ -26,6 +30,8 @@ export interface GameView {
   room: RoomView
   quests: QuestView[]
   focus: FocusView
+  garden: GardenView
+  arcade: { best: number; weekBest: number; plays: number; week: string }
   achievements: AchievementView[]
 }
 
@@ -94,6 +100,13 @@ export interface FocusView {
   options: Array<{ minutes: number; reward: number }>
 }
 
+export interface GardenView {
+  /** Pots (null : vide). `step` : étape dessinée, de 0 (graine) à 4 (fleur) ; `left` : secondes de code restantes. */
+  pots: Array<{ id: string; name: string; rarity: Rarity; step: number; progress: number; left: number } | null>
+  /** Toutes les espèces : graines en réserve et fleurs déjà cueillies. */
+  species: Array<{ id: string; name: string; rarity: Rarity; minutes: number; note: string; seeds: number; grown: number }>
+}
+
 export type ChestResult =
   | { ok: true; itemId: string; rarity: Rarity; duplicate: boolean; refund: number }
   | { ok: false; reason: string }
@@ -118,3 +131,8 @@ export type PetFx =
   | { kind: 'streak'; days: number }
   | { kind: 'quest'; reward: number }
   | { kind: 'treat'; treat: TreatKind }
+  | { kind: 'bloom' }
+  /** Caresse sur le bureau. */
+  | { kind: 'pet' }
+  /** Bulle de dialogue (textes de game/chatter.ts). */
+  | { kind: 'say'; text: string }

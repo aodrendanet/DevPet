@@ -47,6 +47,14 @@
     "src/game/mood.ts",
     "src/game/furniture.ts",
     "src/game/daylight.ts",
+    "src/game/garden.ts",
+    "src/game/arcade.ts",
+    "src/game/history.ts",
+    "src/game/chatter.ts",
+    "src/game/profile.ts",
+    "src/game/news.ts",
+    "src/game/achievements.ts",
+    "src/game/progression.ts",
     "assets/**/*.json"
   ],
   "exclude": [

@@ -16,6 +16,8 @@ export interface FriendsStatus {
   roomOpen: boolean
   /** false : le serveur n'a pas encore les tables des pièces (supabase/migrations/003-rooms.sql). */
   roomsAvailable: boolean
+  /** false : le serveur n'a pas encore les profils (supabase/migrations/004-cards.sql). */
+  cardsAvailable: boolean
 }
 
 /** Petites attentions pour le pet d'un ami : une liste fixe, jamais de texte libre. */
@@ -29,6 +31,35 @@ export interface ReceivedTreat {
   username: string
   kind: TreatKind
   at: number
+}
+
+/** Humeur du moment, choisie dans une liste fixe (jamais de texte libre). */
+export const VIBES = ['shipping', 'debugging', 'learning', 'refactoring', 'pairing', 'break'] as const
+export type Vibe = (typeof VIBES)[number]
+
+/** Profil montré aux amis (game/profile.ts). */
+export interface FriendCard {
+  /** Nom du pet ('' : pas encore choisi). */
+  petName: string
+  vibe: Vibe | null
+  aura: string | null
+  trail: string | null
+  /** Records du mini-jeu : depuis toujours, et pour la semaine `week`. */
+  best: number
+  weekBest: number
+  week: string
+  achievements: string[]
+  /** Espèces cueillies au jardin. */
+  plants: string[]
+}
+
+/** Une nouvelle du fil d'actualité entre amis (game/news.ts). */
+export interface NewsItem {
+  at: number
+  username: string
+  kind: 'level' | 'evolved' | 'streak' | 'achievement' | 'record' | 'passed-me' | 'i-passed'
+  /** Niveau, jours de série, nom du succès, score… selon `kind`. */
+  value: string
 }
 
 /** Une ligne de "ma liste" : ami accepté, ou demande en cours (reçue ou envoyée). */
@@ -56,6 +87,8 @@ export interface LeaderboardEntry {
   cosmetics: string[]
   /** Sa pièce est ouverte : on peut la visiter. */
   hasRoom: boolean
+  /** null : pas de profil (ancienne version de l'app, ou serveur pas à jour). */
+  card: FriendCard | null
   updatedAt: number
 }
 

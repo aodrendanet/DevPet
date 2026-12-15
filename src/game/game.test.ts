@@ -166,7 +166,7 @@ describe('Game', () => {
     const events = g.update('2026-06-01', 1000)
     expect(events).toContainEqual({ type: 'evolved', stage: expect.objectContaining({ stage: 2 }) })
     expect(events.some((e) => e.type === 'achievement' && e.name === 'Sprouting')).toBe(true)
-    expect(events).toContainEqual({ type: 'streak-bonus', coins: 10, streak: 1, amber: 2 })
+    expect(events).toContainEqual({ type: 'streak-bonus', coins: 10, streak: 1, amber: 2, seed: expect.any(String) })
     const coins = g.view('2026-06-01').coins
     expect(g.update('2026-06-01', 2000)).toEqual([])
     expect(g.view('2026-06-01').coins).toBe(coins)
@@ -182,5 +182,41 @@ describe('Game', () => {
     expect(g.equipped).toEqual({ head: 'cap' }) // shades pas possédé
     expect(g.streak.freezes).toBe(2)
     expect(normalizeGame(undefined, '2026-06-01')).toEqual(newGame('2026-06-01'))
+  })
+})
+
+describe('jardin, nom et caresses dans la partie', () => {
+  it('une graine avec l’objectif du jour, une autre avec la dernière quête', () => {
+    const g = new Game(newGame('2026-06-01'), { '2026-06-01': day(16 * 60) }, () => 0)
+    const before = g.view('2026-06-01').garden.species.find((s) => s.id === 'daisy')!.seeds
+    const seeds = g.update('2026-06-01', 1000).flatMap((e) => ('seed' in e && e.seed ? [e.seed] : []))
+    expect(seeds).toEqual(['Daisy'])
+    expect(g.view('2026-06-01').garden.species.find((s) => s.id === 'daisy')!.seeds).toBe(before + 1)
+    expect(g.update('2026-06-01', 2000)).toEqual([])
+  })
+
+  it('la fleur cueillie devient un meuble, qui ne s’achète pas', () => {
+    const g = new Game(newGame('2026-06-01'), {})
+    expect(g.buyFurniture('grown-daisy')).toEqual({ ok: false, reason: 'Grow it in the garden' })
+    g.plant(0, 'daisy')
+    expect(g.coded(45 * 60)).toEqual([{ type: 'bloom', name: 'Daisy' }])
+    expect(g.harvest(0)).toEqual({ name: 'Daisy', first: true })
+    expect(g.view('2026-06-01').room.furniture['grown-daisy']).toBe(1)
+    const unlocked = g.update('2026-06-01', 1).flatMap((e) => (e.type === 'achievement' ? [e.name] : []))
+    expect(unlocked).toContain('Green thumb')
+  })
+
+  it('caresses, records et nom survivent à une sauvegarde ; une ancienne partie se charge', () => {
+    const g = new Game(newGame('2026-06-01'), {})
+    for (let i = 0; i < 50; i++) g.cuddle()
+    g.setPetName('  Pixel!  ')
+    g.setVibe('nope')
+    g.submitScore(1200, '2026-06-01')
+    const names = g.update('2026-06-01', 1).flatMap((e) => (e.type === 'achievement' ? [e.name] : []))
+    expect(names).toEqual(expect.arrayContaining(['Best friends', 'Hotfix hero']))
+    const again = normalizeGame(JSON.parse(JSON.stringify(g.state)), '2026-06-01')
+    expect(again).toMatchObject({ petName: 'Pixel', vibe: null, cuddles: 50, arcade: { best: 1200 } })
+    expect(new Game(again, {}).view('2026-06-09').arcade).toMatchObject({ best: 1200, weekBest: 0 })
+    expect(normalizeGame({ coins: 5 }, '2026-06-01')).toMatchObject({ petName: '', cuddles: 0, garden: { seeds: { daisy: 1, tulip: 1 } } })
   })
 })

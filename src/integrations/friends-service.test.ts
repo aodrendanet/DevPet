@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FriendEntry, FriendsStatus, ReceivedTreat } from '@shared/friends'
+import type { FriendCard, FriendEntry, FriendsStatus, Leaderboard, ReceivedTreat } from '@shared/friends'
 import type { RoomLayout } from '@shared/room'
 import type { StatsPayload, StatsRow } from '../game/friends'
 import { type FriendsBackend, FriendsService, SYNC_EVERY_MS, TREATS_EVERY_MS, friendlyError } from './friends-service'
@@ -12,6 +12,9 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
   let offline = false
   let oldSchema = false
   const rooms = new Map<string, RoomLayout>()
+  const cards = new Map<string, unknown>()
+  let cardPushes = 0
+  let noCards = false
   const treats: ReceivedTreat[] = []
   const links: Array<{ from: string; to: string; status: 'pending' | 'accepted' }> = []
   const check = (): void => {
@@ -21,7 +24,20 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
     check()
     if (oldSchema) throw { code: 'PGRST205', message: "Could not find the table 'public.rooms' in the schema cache" }
   }
+  const checkCards = (): void => {
+    check()
+    if (noCards) throw { code: 'PGRST205', message: "Could not find the table 'public.cards' in the schema cache" }
+  }
   const backend: FriendsBackend = {
+    async pushCard(id, card) {
+      checkCards()
+      cardPushes++
+      cards.set(id, card)
+    },
+    async cards() {
+      checkCards()
+      return [...cards].map(([user_id, card]) => ({ user_id, card }))
+    },
     async pushRoom(id, layout) {
       checkRooms()
       if (layout) rooms.set(id, layout)
@@ -134,6 +150,9 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
     pushes,
     rooms,
     treats,
+    cards,
+    cardPushes: () => cardPushes,
+    setNoCards: (v: boolean) => (noCards = v),
     setOffline: (v: boolean) => (offline = v),
     setOldSchema: (v: boolean) => (oldSchema = v),
     setSession: (s: typeof session) => (session = s),
@@ -147,7 +166,13 @@ function service(backend: FriendsBackend | null, seconds = { v: 600 }) {
   const statuses: FriendsStatus[] = []
   const requests: string[] = []
   const mine: { room: RoomLayout | null; seen: number; announced: number[][] } = { room: null, seen: 0, announced: [] }
+  const card: { v: FriendCard } = {
+    v: { petName: 'Pixel', vibe: null, aura: null, trail: null, best: 0, weekBest: 0, week: '', achievements: [], plants: [] }
+  }
+  const boards: Leaderboard[] = []
   const s = new FriendsService({
+    card: () => card.v,
+    onBoard: (b) => boards.push(b),
     room: () => mine.room,
     lastTreat: { get: () => mine.seen, set: (id) => (mine.seen = id) },
     onTreats: (list) => mine.announced.push(list.map((t) => t.id)),
@@ -156,7 +181,7 @@ function service(backend: FriendsBackend | null, seconds = { v: 600 }) {
     onStatus: (st) => statuses.push(st),
     onFriendRequest: (name) => requests.push(name)
   })
-  return { s, statuses, seconds, requests, mine }
+  return { s, statuses, seconds, requests, mine, card, boards }
 }
 
 afterEach(() => vi.useRealTimers())
@@ -337,6 +362,41 @@ describe('FriendsService', () => {
     f.setOldSchema(false)
     expect(await s.syncRoom()).toEqual({ ok: true })
     expect(s.status().roomsAvailable).toBe(true)
+    s.stop()
+  })
+
+  it('profils : envoyés seulement quand ils changent, et revérifiés à la lecture', async () => {
+    vi.useFakeTimers()
+    const f = fakeBackend()
+    const { s, card, boards } = service(f.backend)
+    await s.signUp('a@b.co', 'password1', 'alice')
+    expect(f.cards.get('id-1')).toMatchObject({ petName: 'Pixel' })
+    expect(f.cardPushes()).toBe(1)
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY_MS)
+    expect(f.cardPushes()).toBe(1)
+    card.v = { ...card.v, vibe: 'shipping' }
+    await vi.advanceTimersByTimeAsync(SYNC_EVERY_MS)
+    expect(f.cardPushes()).toBe(2)
+    // Un autre client peut avoir écrit n'importe quoi.
+    f.accounts.set('c@d.co', { id: 'id-2', password: 'password1', username: 'bob' })
+    f.cards.set('id-2', { petName: '<i>Bob', vibe: 'evil', best: 'x' })
+    const board = await s.leaderboard()
+    if ('error' in board) throw new Error(board.error)
+    expect(board.entries.find((e) => e.username === 'bob')!.card).toMatchObject({ petName: 'iBob', vibe: null, best: 0 })
+    expect(board.entries.find((e) => e.isMe)!.card).toMatchObject({ petName: 'Pixel', vibe: 'shipping' })
+    expect(boards.at(-1)).toEqual(board)
+    s.stop()
+  })
+
+  it('serveur sans la table des profils : classement et pièces marchent', async () => {
+    const f = fakeBackend()
+    f.setNoCards(true)
+    const { s } = service(f.backend)
+    expect(await s.signUp('a@b.co', 'password1', 'alice')).toEqual({ ok: true })
+    const board = await s.leaderboard()
+    if ('error' in board) throw new Error(board.error)
+    expect(board.entries[0]).toMatchObject({ username: 'alice', card: null })
+    expect(s.status()).toMatchObject({ cardsAvailable: false, roomsAvailable: true, error: null })
     s.stop()
   })
 

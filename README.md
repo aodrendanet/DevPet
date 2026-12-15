@@ -150,10 +150,10 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
   (or, holo). Auras et traînées sont dessinées par le code (`src/pet/ambient.ts`) sur un calque
   derrière le pet : l'aura n'est redessinée que quand le pet l'est déjà, la traînée n'existe que
   pendant la marche. Coût mesuré : rien de visible face au pet seul.
-- **Succès** (23) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
+- **Succès** (27) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
   polyglotte, 1000 sauvegardes, 10 000 lignes, 100 commits, séries de 7 et 30 jours,
   10, 50 et 100 h, niveaux 10 et 25, 5 et 15 cosmétiques, 12 meubles posés, pièce au confort maximal, 10 et 100 quêtes,
-  10 sessions de concentration. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+  10 sessions de concentration, première fleur, les 8 espèces du jardin, 1000 points à Hotfix, 50 caresses. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
 - **Quêtes du jour** : trois petits objectifs tirés de la date (30 à 70 pièces chacun), dans
   l'onglet Today. Celles sur les sauvegardes, les lignes et les commits ne sortent que si un
   dossier de projet est suivi.
@@ -163,9 +163,9 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
   avec « +N » en codant, « LEVEL UP! » et confettis, onde d'évolution, succès, achat, coffre, série. Ils ne
   tournent que pendant l'effet (1 à 2 s) : au repos, aucun travail.
 
-Fenêtre **Stats** (tray) : onglets Today (objectif du jour, quêtes, minuteur), Home (la pièce du pet, évolutions, série, tenue), Week (récap comparé à
-la semaine précédente, par app et par langage), Shop,
-Achievements, Friends. Pièces qui défilent, barres animées, confettis et toasts quand on monte
+Fenêtre **Stats** (tray) : onglets Today (objectif du jour, quêtes, minuteur), Home (la pièce du
+pet, évolutions, série, tenue), Garden, Arcade, History (récap de la semaine à copier en image,
+calendrier d'activité, records, par app et par langage), Shop, Awards, Friends. Pièces qui défilent, barres animées, confettis et toasts quand on monte
 de niveau, débloque un succès ou achète un objet.
 
 ## La pièce du pet
@@ -187,11 +187,26 @@ image de la pièce dans le presse-papiers.
 Règles pures et testées dans `src/game/furniture.ts` et `daylight.ts`, dessin dans
 `src/renderer/stats/room/`. La pièce n'est dessinée (12 images/s) que si la fenêtre est visible.
 
+## Jardin, arcade et vie du pet
+
+- **Garden** : trois pots. Chaque minute de code fait pousser les trois à la fois. 8 espèces, de
+  45 min (Daisy) à 8 h (Byte blossom). Une graine tombe à l'objectif du jour et une autre quand les
+  trois quêtes sont finies. Une fleur cueillie entre dans l'herbier et devient un meuble à poser
+  dans la pièce. Rien ne fane.
+- **Arcade** : « Hotfix », un petit jeu où le pet attrape le code qui tombe et évite les bugs
+  (flèches ou souris). Il ne rapporte aucune pièce : jouer ne doit pas payer mieux que coder.
+- **Nom, caresses, bulles** : on nomme le pet dans Home. Un clic bref sur lui le caresse (en le
+  gardant appuyé, on le porte). Il commente parfois ce qui se passe (commit, build, fleur) et propose une
+  pause dans les longues sessions. Les bulles et les pauses se coupent dans Settings.
+- **Clic droit sur le pet** : le même menu que l'icône de la zone de notification.
+
+Règles pures et testées dans `src/game/` : `garden.ts`, `arcade.ts`, `chatter.ts`, `history.ts`.
+
 ## Overlay OBS (stream)
 
 Active **Settings → Integrations → Local server**, puis copie l'URL affichée
 (`http://127.0.0.1:47823/obs?token=…`). Dans OBS : **Sources → + → Navigateur**, colle l'URL,
-taille conseillée 520 × 220. La page montre le pet (stade et cosmétiques compris, il tape quand
+taille conseillée 520 × 220. La page montre le pet (stade, cosmétiques et aura compris, il tape quand
 tu codes, dort quand tu es absent) et tes stats du jour, sur fond transparent.
 
 - `&stats=0` : le pet seul ; `&scale=6` : plus gros (1 à 8, 4 par défaut).
@@ -206,7 +221,9 @@ amis **par pseudo** ; l'autre **accepte ou refuse** la demande (notification Win
 sur l'onglet). Le classement de la semaine (lundi → dimanche, trié par temps de code puis
 commits) ne montre que **toi et tes amis acceptés**, avec le pet de chacun. On peut annuler une
 demande envoyée ou retirer un ami. Opt-in : sans compte, rien n'est envoyé. Avec un compte, seuls partent les totaux de la semaine (temps de code,
-commits), la série, le niveau et l'apparence du pet, plus l'aménagement de ta pièce si tu l'as ouverte — toutes les 15 min s'ils ont changé.
+commits), la série, le niveau et l'apparence du pet, ton profil (nom et humeur du pet, aura,
+traînée, succès, fleurs cueillies, record d'arcade), plus l'aménagement de ta pièce si tu l'as
+ouverte. L'envoi a lieu toutes les 15 min si quelque chose a changé.
 
 Entre amis, il y a aussi :
 
@@ -217,8 +234,14 @@ Entre amis, il y a aussi :
   texte libre, 5 par heure et par ami au plus.
 - **Invités** : le pet d'un ami passe dans ta pièce (un différent toutes les 20 min).
 - **Objectif d'équipe** : 5 h par joueur et par semaine, à atteindre ensemble.
+- **Profils** : clique sur un joueur pour voir son pet, ses succès et son herbier. L'humeur se
+  choisit dans une liste fixe, sans texte libre.
+- **Classement de l'arcade** : le meilleur score de la semaine de chacun.
+- **Actualités** : niveaux, évolutions, séries, succès, dépassements. Le fil est calculé sur ton PC
+  en comparant deux classements successifs : rien de plus n'est envoyé.
 
-Les visites et les attentions demandent
+Les profils et le classement de l'arcade demandent
+[`supabase/migrations/004-cards.sql`](supabase/migrations/004-cards.sql) sur le serveur. Les visites et les attentions demandent
 [`supabase/migrations/003-rooms.sql`](supabase/migrations/003-rooms.sql) sur le serveur ; sans lui,
 le reste marche normalement.
 
@@ -297,6 +320,8 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 | `tracking.apps` | VS Code, Cursor, Visual Studio, Rider, Godot, GameMaker, Unity, terminaux | apps de code : `{ id, name, processes: ["code.exe", "godot*.exe"], enabled }` |
 | `tracking.folders` | `[]` | dossiers de projet suivis |
 | `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
+| `bubbles` | `true` | le pet parle dans de petites bulles |
+| `breaks` | `true` | il propose une pause pendant les longues sessions |
 | `notifications` | `true` | notifications Windows (succès, évolutions, niveaux, série) |
 | `autoStartConfigured` | `false` | interne : le démarrage avec Windows a été activé au 1er lancement de l'app installée (ensuite seul le choix dans Settings compte) |
 | `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |
@@ -320,7 +345,7 @@ src/
   storage/   config + JSON atomique
   shared/    types et canaux IPC communs main/renderer
   tracker/   détection d'activité : règles pures (testées) + collecteurs système
-  game/      règles de jeu pures : humeur du pet (Phase 3), récompenses (Phase 4)
+  game/      règles de jeu pures : humeur, récompenses, boutique, pièce, jardin, arcade, historique, profils
   integrations/ serveur HTTP local (builds, overlay OBS), service du classement entre amis
 supabase/    schéma SQL du classement (à coller dans Supabase) + guide de mise en place
 ```

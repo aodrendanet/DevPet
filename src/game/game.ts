@@ -8,8 +8,10 @@
 // L'ambre (coffres) se gagne aux ÉTAPES : objectif du jour, série de 7 jours, niveau, succès.
 import type { DayStats } from '@shared/activity'
 import type { ChestResult, GameView } from '@shared/game'
+import type { Vibe } from '@shared/friends'
 import type { RoomLayout } from '@shared/room'
 import { ACHIEVEMENTS, type GameTotals, newlyUnlocked, totalsOf } from './achievements'
+import { type ArcadeState, newArcadeState, normalizeArcade, recordScore } from './arcade'
 import {
   AMBER,
   CHEST,
@@ -29,10 +31,14 @@ import {
   SURFACES,
   cozyLevel,
   furnitureById,
+  grownId,
   normalizeLayout,
   starterLayout,
   surfaceById
 } from './furniture'
+import { weekKeyOf } from './friends'
+import { type GardenState, gardenView, giveSeed, grow, harvest, newGarden, normalizeGarden, plant } from './garden'
+import { cleanName, isVibe } from './profile'
 import { QUESTS, type QuestState, newQuestState, settleQuests } from './quests'
 import { STAGES, type Stage, levelFor, stageFor } from './progression'
 import { CATALOG, SLOTS, type Slot, type Wallet, buy, equip, equippedEffects, equippedLayers } from './shop'
@@ -60,15 +66,22 @@ export interface GameState {
   quests: QuestState
   /** Sessions de concentration réussies. */
   focusDone: number
+  petName: string
+  vibe: Vibe | null
+  garden: GardenState
+  arcade: ArcadeState
+  /** Caresses reçues sur le bureau. */
+  cuddles: number
 }
 
 export type GameEvent =
   | { type: 'level-up'; level: number; amber: number }
   | { type: 'evolved'; stage: Stage }
   | { type: 'achievement'; name: string; description: string; reward: number; amber: number }
-  | { type: 'streak-bonus'; coins: number; streak: number; amber: number }
-  /** `last` : c'était la dernière des trois quêtes du jour. */
-  | { type: 'quest'; name: string; reward: number; last: boolean }
+  | { type: 'streak-bonus'; coins: number; streak: number; amber: number; seed: string | null }
+  /** `last` : c'était la dernière des trois quêtes du jour (elle donne aussi une graine). */
+  | { type: 'quest'; name: string; reward: number; last: boolean; seed: string | null }
+  | { type: 'bloom'; name: string }
 
 export const newGame = (todayKey: string): GameState => ({
   version: 1,
@@ -85,14 +98,19 @@ export const newGame = (todayKey: string): GameState => ({
   trades: newTradeState(),
   room: newRoom(),
   quests: newQuestState(),
-  focusDone: 0
+  focusDone: 0,
+  petName: '',
+  vibe: null,
+  garden: newGarden(),
+  arcade: newArcadeState(),
+  cuddles: 0
 })
 
 /** Pièce de départ : les meubles et surfaces gratuits, déjà installés. */
 function newRoom(): GameState['room'] {
   return {
     layout: starterLayout(),
-    furniture: Object.fromEntries(FURNITURE.filter((f) => f.price === 0).map((f) => [f.id, 1])),
+    furniture: Object.fromEntries(FURNITURE.filter((f) => f.price === 0 && !f.grown).map((f) => [f.id, 1])),
     surfaces: SURFACES.filter((s) => s.price === 0).map((s) => s.id)
   }
 }
@@ -164,6 +182,11 @@ export function normalizeGame(raw: unknown, todayKey: string): GameState {
     g.quests = q.ids.length === 3 ? q : { ...newQuestState(), total: q.total }
   }
   g.focusDone = Math.floor(num(raw.focusDone))
+  g.petName = cleanName(raw.petName)
+  g.vibe = isVibe(raw.vibe) ? raw.vibe : null
+  g.garden = normalizeGarden(raw.garden)
+  g.arcade = normalizeArcade(raw.arcade)
+  g.cuddles = Math.floor(num(raw.cuddles))
   return g
 }
 
@@ -171,7 +194,9 @@ export class Game {
   constructor(
     readonly state: GameState,
     /** Historique d'activité (référence vivante tenue par le tracker). */
-    private readonly days: Readonly<Record<string, DayStats>>
+    private readonly days: Readonly<Record<string, DayStats>>,
+    /** Hasard des graines (injecté par les tests). */
+    private readonly rng: () => number = Math.random
   ) {}
 
   private totalSeconds(): number {
@@ -211,7 +236,7 @@ export class Game {
       const streak = currentStreak(this.state.streak, this.days, todayKey)
       const amber = AMBER.dailyGoal + (streak > 0 && streak % AMBER.streakEvery === 0 ? AMBER.streakMilestone : 0)
       this.state.amber += amber
-      events.push({ type: 'streak-bonus', coins: bonus, streak, amber })
+      events.push({ type: 'streak-bonus', coins: bonus, streak, amber, seed: this.seed() })
     }
 
     const quests = this.state.quests
@@ -219,7 +244,7 @@ export class Game {
     finished.forEach((q, i) => {
       this.addCoins(q.reward)
       const last = i === finished.length - 1 && quests.done.length === quests.ids.length
-      events.push({ type: 'quest', name: q.name, reward: q.reward, last })
+      events.push({ type: 'quest', name: q.name, reward: q.reward, last, seed: last ? this.seed() : null })
     })
 
     const stage = stageFor(this.totalSeconds())
@@ -243,6 +268,46 @@ export class Game {
     return events
   }
 
+  private seed(): string | null {
+    return giveSeed(this.state.garden, this.rng)?.name ?? null
+  }
+
+  /** Secondes de code validées : les plantes poussent. */
+  coded(seconds: number): GameEvent[] {
+    return grow(this.state.garden, seconds).map((s) => ({ type: 'bloom', name: s.name }))
+  }
+
+  plant(pot: number, id: string): { ok: boolean; reason?: string } {
+    return plant(this.state.garden, pot, id)
+  }
+
+  /** Cueille une fleur : elle rejoint les meubles de la pièce. */
+  harvest(pot: number): { name: string; first: boolean } | null {
+    const result = harvest(this.state.garden, pot)
+    if (!result) return null
+    const id = grownId(result.species.id)
+    const { furniture } = this.state.room
+    furniture[id] = Math.min(MAX_COPIES, (furniture[id] ?? 0) + 1)
+    return { name: result.species.name, first: result.first }
+  }
+
+  setPetName(raw: unknown): void {
+    this.state.petName = cleanName(raw)
+  }
+
+  setVibe(raw: unknown): void {
+    this.state.vibe = isVibe(raw) ? raw : null
+  }
+
+  /** Fin d'une partie du mini-jeu ; `true` : record battu. */
+  submitScore(score: number, todayKey: string): boolean {
+    return recordScore(this.state.arcade, score, weekKeyOf(todayKey))
+  }
+
+  cuddle(): void {
+    this.state.cuddles++
+  }
+
   /** Ce que mesurent les succès "partie" (collection, niveau). */
   private progressTotals(): GameTotals {
     const { layout } = this.state.room
@@ -252,7 +317,10 @@ export class Game {
       placed: layout.items.length,
       cozy: cozyLevel(layout.items).level,
       quests: this.state.quests.total,
-      focus: this.state.focusDone
+      focus: this.state.focusDone,
+      plants: Object.keys(this.state.garden.grown).length,
+      arcade: this.state.arcade.best,
+      cuddles: this.state.cuddles
     }
   }
 
@@ -294,6 +362,7 @@ export class Game {
     const surface = surfaceById(id)
     const price = item?.price ?? surface?.price
     if (price === undefined) return { ok: false, reason: 'Unknown item' }
+    if (item?.grown) return { ok: false, reason: 'Grow it in the garden' }
     if (item && (room.furniture[id] ?? 0) >= MAX_COPIES) return { ok: false, reason: `You already have ${MAX_COPIES}` }
     if (item && price === 0) return { ok: false, reason: 'Starter furniture is not for sale' }
     if (surface && room.surfaces.includes(id)) return { ok: false, reason: 'Already yours' }
@@ -335,6 +404,8 @@ export class Game {
     const best = Math.max(this.state.streak.best, currentStreak(this.state.streak, this.days, todayKey))
     const totals = totalsOf(this.days, best, this.progressTotals())
     return {
+      petName: this.state.petName,
+      vibe: this.state.vibe,
       coins: Math.floor(this.state.coins),
       amber: this.state.amber,
       chest: {
@@ -369,6 +440,9 @@ export class Game {
       }),
       // Le minuteur en cours est ajouté par le contrôleur (game-controller.ts).
       focus: { running: null, done: this.state.focusDone, options: FOCUS_OPTIONS.map((o) => ({ ...o })) },
+      garden: gardenView(this.state.garden),
+      // Une nouvelle semaine repart de zéro, même avant la première partie.
+      arcade: { ...this.state.arcade, weekBest: this.state.arcade.week === weekKeyOf(todayKey) ? this.state.arcade.weekBest : 0 },
       earned: Math.floor(this.state.earned),
       xp: Math.floor(this.state.xp),
       level: levelFor(this.state.xp),

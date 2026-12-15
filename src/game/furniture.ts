@@ -5,6 +5,7 @@
 // coin haut-gauche. Le mur va de 0 à FLOOR, le sol de FLOOR au bas.
 import type { Rarity } from '@shared/game'
 import type { PlacedItem, RoomLayout } from '@shared/room'
+import { SPECIES } from './garden'
 
 export const ROOM_W = 160
 export const ROOM_H = 96
@@ -24,6 +25,7 @@ export type FurnitureCategory =
   | 'furniture'
   | 'tech'
   | 'plants'
+  | 'garden'
   | 'rugs'
   | 'small'
 
@@ -37,6 +39,8 @@ export interface FurnitureDef {
   price: number
   w: number
   h: number
+  /** Vient du jardin : ne s'achète pas, se cultive (game/garden.ts). */
+  grown?: boolean
   /** Dessus où poser les petits objets : hauteur (depuis le haut) et bornes gauche/droite. */
   surface?: { y: number; x0: number; x1: number }
   /** Source de lumière (centre, rayon), allumée le soir. */
@@ -51,7 +55,7 @@ export interface FurnitureDef {
 
 const WARM = '#ff9448'
 
-type Extra = Pick<FurnitureDef, 'surface' | 'light' | 'panes' | 'bed' | 'live'>
+type Extra = Pick<FurnitureDef, 'grown' | 'surface' | 'light' | 'panes' | 'bed' | 'live'>
 const f = (
   id: string,
   name: string,
@@ -66,6 +70,15 @@ const f = (
 
 /** Dessus plat sur toute la largeur (moins le contour). */
 const top = (w: number, y: number): FurnitureDef['surface'] => ({ y, x0: 1, x1: w - 1 })
+
+/** Meuble d'une espèce cultivée. */
+export const grownId = (species: string): string => `grown-${species}`
+const GROWN_LIGHT: Record<string, FurnitureDef['light']> = {
+  glowcap: { x: 8, y: 9, r: 13, color: '#7fe8d8' },
+  moonlily: { x: 8, y: 7, r: 15, color: '#a9b8ff' },
+  emberfern: { x: 8, y: 9, r: 14, color: '#ff8f45' },
+  byteblossom: { x: 8, y: 7, r: 18, color: '#7fe8ff' }
+}
 
 export const FURNITURE: readonly FurnitureDef[] = [
   // Fenêtres
@@ -159,7 +172,9 @@ export const FURNITURE: readonly FurnitureDef[] = [
   f('books', 'Pile of books', 'small', 'small', 'common', 80, 15, 10),
   f('duck', 'Rubber duck', 'small', 'small', 'common', 110, 11, 10),
   f('globe', 'Globe', 'small', 'small', 'rare', 260, 13, 16),
-  f('teddy', 'Teddy bear', 'small', 'small', 'rare', 280, 14, 15)
+  f('teddy', 'Teddy bear', 'small', 'small', 'rare', 280, 14, 15),
+  // Fleurs du jardin
+  ...SPECIES.map((sp) => f(grownId(sp.id), sp.name, 'small', 'garden', sp.rarity, 0, 16, 24, { grown: true, light: GROWN_LIGHT[sp.id] }))
 ]
 
 export const CATEGORIES: ReadonlyArray<{ id: FurnitureCategory; label: string }> = [
@@ -170,6 +185,7 @@ export const CATEGORIES: ReadonlyArray<{ id: FurnitureCategory; label: string }>
   { id: 'furniture', label: 'Furniture' },
   { id: 'tech', label: 'Tech' },
   { id: 'plants', label: 'Plants' },
+  { id: 'garden', label: 'Garden' },
   { id: 'rugs', label: 'Rugs' },
   { id: 'small', label: 'Small things' }
 ]
@@ -364,8 +380,10 @@ export const visitedLayout = (raw: unknown): RoomLayout => normalizeLayout(raw, 
 
 // ─── Confort ─────────────────────────────────────────────────────────────────────────────────
 
-/** Points de confort d'un meuble : plus il est cher, plus il compte. */
-export const cozyOf = (def: FurnitureDef): number => 1 + Math.round(def.price / 120)
+/** Points de confort d'un meuble : plus il est cher (ou rare, au jardin), plus il compte. */
+const GROWN_COZY = { common: 2, rare: 4, epic: 7, legendary: 12 } as const
+export const cozyOf = (def: FurnitureDef): number =>
+  def.grown ? GROWN_COZY[def.rarity] : 1 + Math.round(def.price / 120)
 
 /** Points nécessaires pour chaque cœur. */
 export const COZY_LEVELS = [10, 22, 38, 58, 80] as const

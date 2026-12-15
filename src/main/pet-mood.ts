@@ -11,6 +11,8 @@ const HAPPY_COOLDOWN_MS = 5_000
 export interface MoodOutput {
   mood(mood: PetMood): void
   react(reaction: PetReaction): void
+  /** Un commit vient d'être fait. */
+  committed?(): void
 }
 
 export class MoodController {
@@ -31,7 +33,10 @@ export class MoodController {
     this.mood = this.compute(tracker.status())
     tracker.onStatus((s) => this.onStatus(s))
     tracker.onCredit((c) => {
-      if (c.source === 'commit' && c.amount > 0) this.react('happy')
+      if (c.source === 'commit' && c.amount > 0) {
+        this.react('happy')
+        this.out.committed?.()
+      }
     })
   }
 

@@ -23,10 +23,14 @@ export interface Totals {
   cozy: number
   quests: number
   focus: number
+  /** Espèces cueillies au jardin, record du mini-jeu, caresses. */
+  plants: number
+  arcade: number
+  cuddles: number
 }
 
 /** Ce que les succès mesurent en dehors de l'historique d'activité. */
-export type GameTotals = Pick<Totals, 'owned' | 'level' | 'placed' | 'cozy' | 'quests' | 'focus'>
+export type GameTotals = Pick<Totals, 'owned' | 'level' | 'placed' | 'cozy' | 'quests' | 'focus' | 'plants' | 'arcade' | 'cuddles'>
 
 export function totalsOf(
   days: Readonly<Record<string, DayStats>>,
@@ -49,6 +53,9 @@ export function totalsOf(
     cozy: 0,
     quests: 0,
     focus: 0,
+    plants: 0,
+    arcade: 0,
+    cuddles: 0,
     ...game
   }
   const langs: Record<string, number> = {}
@@ -104,7 +111,11 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'cozy-max', name: 'Maximum cozy', description: 'Reach 5 hearts of comfort in the room', reward: 600, measure: (t) => t.cozy, goal: 5, unit: 'count' },
   { id: 'quests-10', name: 'Adventurer', description: 'Finish 10 daily quests', reward: 100, measure: (t) => t.quests, goal: 10, unit: 'count' },
   { id: 'quests-100', name: 'Quest master', description: 'Finish 100 daily quests', reward: 500, measure: (t) => t.quests, goal: 100, unit: 'count' },
-  { id: 'focus-10', name: 'Deep work', description: 'Finish 10 focus sessions', reward: 200, measure: (t) => t.focus, goal: 10, unit: 'count' }
+  { id: 'focus-10', name: 'Deep work', description: 'Finish 10 focus sessions', reward: 200, measure: (t) => t.focus, goal: 10, unit: 'count' },
+  { id: 'first-bloom', name: 'Green thumb', description: 'Pick your first flower in the garden', reward: 50, measure: (t) => t.plants, goal: 1, unit: 'count' },
+  { id: 'herbarium', name: 'Botanist', description: 'Grow all 8 species in the garden', reward: 400, measure: (t) => t.plants, goal: 8, unit: 'count' },
+  { id: 'hotfix-1000', name: 'Hotfix hero', description: 'Score 1,000 points in Hotfix', reward: 100, measure: (t) => t.arcade, goal: 1000, unit: 'count' },
+  { id: 'cuddles-50', name: 'Best friends', description: 'Pet your companion 50 times on the desktop', reward: 50, measure: (t) => t.cuddles, goal: 50, unit: 'count' }
 ]
 
 /** Succès qui viennent d'être atteints (pas encore dans `unlocked`). */

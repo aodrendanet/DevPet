@@ -63,7 +63,7 @@ export function EffectCanvas(props: {
     }
     const fps = trail ? 12 : 6
     frame(1 / fps)
-    const timer = setInterval(() => frame(1 / fps), 1000 / fps)
+    const timer = setInterval(() => !document.hidden && frame(1 / fps), 1000 / fps)
     return () => clearInterval(timer)
   }, [aura, trail, scale, size, props.still])
 

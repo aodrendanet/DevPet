@@ -265,6 +265,13 @@ export function grab(pet: PetModel): void {
   pet.body.vy = 0
 }
 
+/** Caresse (clic sans déplacement) : il se repose au sol et saute de joie. */
+export function cuddle(pet: PetModel, world: World, rng: Rng): void {
+  if (pet.state !== 'dragged') return
+  pet.body.y = floorY(world)
+  enter(pet, 'happy', rng)
+}
+
 /** Déplace le pet pendant le drag, sans le laisser sortir de l'overlay. */
 export function dragTo(pet: PetModel, x: number, y: number, world: World): void {
   if (pet.state !== 'dragged') return

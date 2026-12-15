@@ -17,6 +17,8 @@ export interface AppTray {
   refresh(): void
   /** Texte au survol de l'icône (ex. "Devpet — 1h 12m coded today"). */
   setTooltip(text: string): void
+  /** Ouvre un autre menu sous le curseur (clic droit sur le pet). */
+  popUp(menu: Menu): void
   destroy(): void
 }
 
@@ -54,5 +56,5 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
     tray.setToolTip(text)
   }
 
-  return { refresh, setTooltip, destroy: () => tray.destroy() }
+  return { refresh, setTooltip, popUp: (menu) => tray.popUpContextMenu(menu), destroy: () => tray.destroy() }
 }

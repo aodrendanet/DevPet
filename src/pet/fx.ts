@@ -7,6 +7,7 @@
 // rester dans le style pixel art du pet.
 import type { TreatKind } from '@shared/friends'
 import type { PetFx } from '@shared/game'
+import { wrap } from '@game/chatter'
 import { GLYPH_H, GLYPH_W, glyph, textWidth } from './pixel-font'
 
 type RGB = string
@@ -34,7 +35,7 @@ const TREAT_FX: Record<TreatKind, { text: string; colors: readonly string[] }> =
 }
 
 interface Particle {
-  kind: 'coin' | 'spark' | 'confetti' | 'ring' | 'text'
+  kind: 'coin' | 'spark' | 'confetti' | 'ring' | 'text' | 'heart'
   /** Position en unités de sprite, relative au coin haut-gauche de la fenêtre. */
   x: number
   y: number
@@ -60,9 +61,16 @@ export interface FxAnchor {
   height: number
 }
 
+/** Durée d'une bulle de dialogue (ms). */
+const BUBBLE_MS = 3800
+
 export class FxLayer {
   private readonly ctx: CanvasRenderingContext2D
   private particles: Particle[] = []
+  /** Bulle affichée, et phrase qui attend la fin d'un effet. */
+  private bubble: string[] | null = null
+  private queued: string | null = null
+  private bubbleTimer: ReturnType<typeof setTimeout> | null = null
   private raf = 0
   private last = 0
   private dpr = 1
@@ -97,6 +105,9 @@ export class FxLayer {
   /** Coupe tout (pet masqué). */
   clear(): void {
     this.particles = []
+    this.bubble = this.queued = null
+    if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
+    this.bubbleTimer = null
     if (this.raf) cancelAnimationFrame(this.raf)
     this.raf = 0
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
@@ -176,8 +187,9 @@ export class FxLayer {
         this.burst(Math.min(6, 2 + Math.floor(fx.amount / 10)), 'coin', 45, [GOLD])
         break
       case 'level-up':
+        // Deux lignes montent ensemble : il faut plus d'une hauteur de lettre entre elles.
         this.text('LEVEL UP!', 4, GOLD_LIGHT, 0, 2)
-        this.text(`LV ${fx.level}`, 11, WHITE, 0.25, 1.8)
+        this.text(`LV ${fx.level}`, 17, WHITE, 0.25, 1.8)
         this.burst(26, 'confetti', 70, CONFETTI)
         this.burst(8, 'spark', 45, [WHITE, GOLD_LIGHT])
         break
@@ -189,7 +201,7 @@ export class FxLayer {
         break
       case 'achievement':
         this.text('ACHIEVEMENT', 4, '#9ff0b0', 0, 2)
-        this.text(`+${fx.reward}`, 11, GOLD, 0.3, 1.8)
+        this.text(`+${fx.reward}`, 17, GOLD, 0.3, 1.8)
         this.burst(4, 'coin', 55, [GOLD], 0.3)
         this.sparkleAround(8)
         break
@@ -204,7 +216,7 @@ export class FxLayer {
         break
       case 'quest':
         this.text('QUEST DONE', 4, '#9fe4ff', 0, 2)
-        this.text(`+${fx.reward}`, 11, GOLD, 0.3, 1.8)
+        this.text(`+${fx.reward}`, 17, GOLD, 0.3, 1.8)
         this.burst(5, 'coin', 55, [GOLD], 0.3)
         this.sparkleAround(8)
         break
@@ -214,6 +226,26 @@ export class FxLayer {
         this.burst(18, 'confetti', 60, TREAT_FX[fx.treat].colors)
         this.sparkleAround(8)
         break
+      case 'bloom':
+        this.text('IN BLOOM!', top - 9, '#ffb3d0', 0, 2)
+        this.burst(24, 'confetti', 60, ['#ff8fb1', '#fff8e8', '#7cc35a', '#ffd23f'])
+        this.sparkleAround(10)
+        break
+      case 'pet':
+        for (let i = 0; i < 4; i++)
+          this.add({
+            kind: 'heart',
+            x: this.petCenterU + this.rand(-12, 10),
+            y: this.petTopU + this.rand(-2, 6),
+            vy: -12,
+            life: 1.1,
+            delay: i * 0.12,
+            color: '#ff6f8f'
+          })
+        break
+      case 'say':
+        this.say(fx.text)
+        return
       case 'chest': {
         // Coffre ouvert dans la boutique : le pet fête la trouvaille, plus fort si elle est rare.
         const colors = RARITY_FX[fx.rarity]
@@ -226,6 +258,51 @@ export class FxLayer {
       }
     }
     this.start()
+  }
+
+  /**
+   * Bulle de dialogue : dessinée une fois, effacée une fois, sans boucle entre les deux. Si un effet
+   * est en cours, elle attend qu'il finisse (les textes se recouvriraient).
+   */
+  private say(text: string): void {
+    if (this.particles.length > 0) {
+      this.queued = text
+      return
+    }
+    this.queued = null
+    this.bubble = wrap(text)
+    if (this.bubbleTimer) clearTimeout(this.bubbleTimer)
+    this.bubbleTimer = setTimeout(() => {
+      this.bubble = this.bubbleTimer = null
+      this.render()
+    }, BUBBLE_MS)
+    this.render()
+  }
+
+  private drawBubble(lines: readonly string[]): void {
+    const w = Math.max(...lines.map(textWidth)) + 8
+    const h = lines.length * (GLYPH_H + 2) + 5
+    const tip = Math.round(this.anchor.y / this.unitCss) + 2
+    const x = Math.round(this.petCenterU - w / 2)
+    const y = Math.max(1, tip - h - 3)
+    // Coins coupés : un cadre plein, puis le fond plus petit d'un pixel.
+    for (const [inset, color] of [[0, OUTLINE], [1, '#fff8e8']] as const) {
+      this.cell(x + inset, y + 1 + inset, w - inset * 2, h - 2 - inset * 2, color)
+      this.cell(x + 1 + inset, y + inset, w - 2 - inset * 2, h - inset * 2, color)
+    }
+    const cx = Math.round(this.petCenterU)
+    for (let i = 0; i < 3; i++) {
+      this.cell(cx - 3 + i, y + h - 1 + i, 7 - i * 2, 2, OUTLINE)
+      if (i < 2) this.cell(cx - 2 + i, y + h - 1 + i, 5 - i * 2, 1, '#fff8e8')
+    }
+    lines.forEach((line, row) => {
+      const x0 = Math.round(this.petCenterU - textWidth(line) / 2)
+      for (let i = 0; i < line.length; i++) {
+        const g = glyph(line[i]!)
+        for (let j = 0; j < GLYPH_W * GLYPH_H; j++)
+          if (g[j]) this.cell(x0 + i * (GLYPH_W + 1) + (j % GLYPH_W), y + 4 + row * (GLYPH_H + 2) + Math.floor(j / GLYPH_W), 1, 1, OUTLINE)
+      }
+    })
   }
 
   private start(): void {
@@ -253,6 +330,7 @@ export class FxLayer {
     this.particles.length = n
     this.render()
     this.raf = n > 0 ? requestAnimationFrame(this.frame) : 0
+    if (n === 0 && this.queued) this.say(this.queued)
   }
 
   private render(): void {
@@ -277,12 +355,16 @@ export class FxLayer {
         case 'ring':
           this.ring(p.x, p.y, 4 + t * 26, p.color)
           break
+        case 'heart':
+          this.heart(p.x + Math.sin(p.age * 5) * 1.5, p.y, p.color)
+          break
         case 'text':
           this.drawText(p.text, p.x, p.y - (t < 0.12 ? (0.12 - t) * -20 : 0), p.color)
           break
       }
     }
     ctx.globalAlpha = 1
+    if (this.bubble) this.drawBubble(this.bubble)
   }
 
   // ------------------------------------------------------------------ primitives pixel art
@@ -302,6 +384,19 @@ export class FxLayer {
     this.cell(x, y, w, 4, GOLD)
     if (w > 1) this.cell(x, y + 3, w, 1, GOLD_DARK)
     this.cell(x, y, 1, 1, GOLD_LIGHT)
+  }
+
+  private heart(x: number, y: number, color: RGB): void {
+    this.cell(x - 1, y - 1, 4, 5, OUTLINE)
+    this.cell(x + 2, y - 1, 4, 5, OUTLINE)
+    this.cell(x, y + 3, 5, 2, OUTLINE)
+    this.cell(x + 1, y + 5, 3, 1, OUTLINE)
+    this.cell(x, y, 2, 1, color)
+    this.cell(x + 3, y, 2, 1, color)
+    this.cell(x, y + 1, 5, 2, color)
+    this.cell(x + 1, y + 3, 3, 1, color)
+    this.cell(x + 2, y + 4, 1, 1, color)
+    this.cell(x, y, 1, 1, WHITE)
   }
 
   private spark(x: number, y: number, color: RGB, big: 0 | 1): void {

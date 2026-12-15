@@ -119,6 +119,15 @@ export function supabaseBackend(url: string, key: string, storage: SupportedStor
       const { error } = await sb.rpc('send_treat', { friend_id: userId, treat_kind: kind })
       if (error) throw error
     },
+    async pushCard(userId, card) {
+      const { error } = await sb.from('cards').upsert({ user_id: userId, card })
+      if (error) throw error
+    },
+    async cards() {
+      const { data, error } = await sb.from('cards').select('user_id, card').limit(500)
+      if (error) throw error
+      return data as Array<{ user_id: string; card: unknown }>
+    },
     async treats() {
       const { data, error } = await sb.rpc('list_treats')
       if (error) throw error

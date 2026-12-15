@@ -501,18 +501,18 @@ label {
 /* ─── Onglets ────────────────────────────────────────────────────────────────────────── */
 .tabs {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   margin: 0 var(--px) 24px;
   flex-wrap: wrap;
 }
 .tabs button {
   --w: var(--px);
   font-size: 24px;
-  padding: 5px 12px 8px 9px;
+  padding: 5px 9px 8px 7px;
   margin: var(--px);
   background: var(--panel);
   color: var(--muted);
-  gap: 8px;
+  gap: 6px;
 }
 .tabs button[aria-selected='true'] {
   background: var(--raised);
@@ -704,17 +704,6 @@ label {
   background-repeat: no-repeat;
   background-position-x: 0;
   image-rendering: pixelated;
-}
-.pet-preview.animated > div {
-  animation: pet-frames var(--dur) steps(var(--frames)) infinite;
-}
-@keyframes pet-frames {
-  from {
-    background-position-x: 0;
-  }
-  to {
-    background-position-x: calc(var(--frames) * var(--frame-w) * -1);
-  }
 }
 
 /* Décor (chambre, cabine) : image pixel art agrandie sans lissage, le pet posé dessus. */
@@ -1213,7 +1202,6 @@ label {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pet-preview.animated > div,
   .toast-card {
     animation: none;
   }
@@ -1733,4 +1721,386 @@ label {
 .visit-head h2 {
   margin: 0;
   flex: 1;
+}
+
+/* ─── Nom du pet ─────────────────────────────────────────────────────────────────────── */
+.pet-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pet-name button {
+  background: var(--panel);
+  padding: 4px 7px;
+}
+input.pet-name-input {
+  font: 400 40px/1 var(--pixel-font);
+  width: 300px;
+  padding: 0 8px 4px;
+  margin: 0 0 6px;
+}
+
+/* ─── Jardin ─────────────────────────────────────────────────────────────────────────── */
+.garden-view {
+  margin: 0 0 26px;
+}
+.garden-canvas {
+  margin: var(--px) 0;
+}
+.pots {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
+.pot {
+  background: var(--panel);
+  box-shadow: inset 0 4px 0 0 var(--well);
+  padding: 13px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.garden-head {
+  align-items: flex-end;
+  margin: 0 var(--px) 14px;
+}
+.garden-head h2 {
+  margin-bottom: 4px;
+}
+.garden-head p {
+  max-width: 620px;
+}
+.species-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 18px 20px;
+  margin: 0 var(--px) 18px;
+}
+.species {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 12px 16px 12px 12px;
+}
+.species > img {
+  background: var(--well);
+  padding: 4px 8px;
+  box-sizing: content-box;
+}
+.species-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.species-info p {
+  margin: 6px 0;
+}
+.species-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+/* Pas encore vue en fleur : une silhouette. */
+.unknown > img,
+.ungrown .furniture-art {
+  filter: brightness(0);
+  opacity: 0.45;
+}
+.unknown > img {
+  background: transparent;
+}
+button.link.inline {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  text-decoration: underline;
+}
+.tabs .count.ready {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+/* ─── Arcade ─────────────────────────────────────────────────────────────────────────── */
+.arcade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 20px;
+  align-items: start;
+  margin: 0 var(--px);
+}
+.arcade-side .panel {
+  margin: var(--px) 0 22px;
+}
+.arcade-hud {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 2px 2px 10px;
+  font-family: var(--pixel-font);
+  line-height: 1;
+}
+.arcade-score {
+  margin-left: auto;
+  font-size: 44px;
+}
+.combo {
+  font-size: 28px;
+  color: var(--faint);
+}
+.combo.m2 {
+  color: var(--green);
+}
+.combo.m3 {
+  color: var(--blue);
+}
+.combo.m4 {
+  color: var(--epic);
+}
+.combo.m5 {
+  color: var(--gold);
+}
+.arcade-screen {
+  position: relative;
+}
+.arcade-screen .room-canvas {
+  margin: 0;
+}
+.arcade-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 44px 16px 0;
+  text-align: center;
+  background: rgba(8, 18, 18, 0.74);
+}
+.arcade-overlay p {
+  margin: 0;
+}
+.arcade-overlay .primary {
+  font-size: 28px;
+  padding: 7px 26px 10px;
+  margin-top: 6px;
+}
+.arcade-final {
+  font: 400 64px/1 var(--pixel-font);
+  color: var(--gold);
+}
+.arcade-rules {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 20px;
+  margin: 4px 0;
+  padding: 0;
+  font-size: 12.5px;
+}
+.arcade-rules li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.arcade-help {
+  margin-top: 16px;
+}
+.scores {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  align-items: center;
+}
+dl.scores {
+  grid-template-columns: 1fr auto;
+}
+.scores dt {
+  color: var(--muted);
+}
+.scores dd {
+  margin: 0;
+  font: 400 26px/1 var(--pixel-font);
+  text-align: right;
+}
+.ranking li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ranking li.me {
+  color: var(--orange);
+}
+
+/* ─── Historique ─────────────────────────────────────────────────────────────────────── */
+.recap-top {
+  display: flex;
+  gap: 24px;
+  align-items: flex-end;
+}
+.recap .stats-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+.year {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 18px;
+}
+.year-days {
+  display: grid;
+  grid-template-rows: repeat(3, 12px);
+  row-gap: 18px;
+  margin: 18px 5px 0 0;
+  line-height: 12px;
+}
+.year-week {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.year-month {
+  height: 15px;
+  overflow: visible;
+  white-space: nowrap;
+}
+.day {
+  display: block;
+  height: 12px;
+  background: var(--well);
+}
+.day.l1 {
+  background: #35603f;
+}
+.day.l2 {
+  background: #4f8a46;
+}
+.day.l3 {
+  background: #7cc35a;
+}
+.day.l4 {
+  background: #d3f08a;
+}
+.day.none {
+  background: none;
+}
+.day.now {
+  box-shadow: 0 0 0 2px var(--orange);
+}
+.year-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.year-legend .day {
+  width: 12px;
+}
+.year-legend span:last-child {
+  margin-left: 5px;
+}
+
+/* ─── Profils et actualités ──────────────────────────────────────────────────────────── */
+.leaderboard button.who {
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  align-items: flex-start;
+  gap: 2px;
+  background: none;
+  box-shadow: none;
+  padding: 2px 0;
+  margin: 0;
+}
+.leaderboard button.who:active:not(:disabled) {
+  transform: none;
+}
+.leaderboard button.who:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.news {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.news li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.profile {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+}
+.profile-pet {
+  flex: none;
+  background: var(--well);
+  padding: 34px 40px 14px;
+  overflow: hidden;
+}
+.profile .chips {
+  margin: 8px 0 0;
+}
+.vibes {
+  margin-top: 14px;
+}
+.badges,
+.profile-flowers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.badges li {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: var(--well);
+}
+.badges li:not(.on) .px-icon {
+  filter: grayscale(1) brightness(0.5);
+  opacity: 0.5;
+}
+.badges li.on {
+  background: #3b3520;
+  box-shadow: inset 0 0 0 2px var(--gold-dark);
+}
+
+.setting-name {
+  width: 110px;
+  flex: none;
+}
+.row .segmented {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .arcade {
+    grid-template-columns: 1fr;
+  }
+  .species-grid {
+    grid-template-columns: 1fr;
+  }
+  .recap .stats-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+p.note {
+  margin: 0 var(--px) 22px;
 }

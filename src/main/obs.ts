@@ -6,6 +6,8 @@ import type { LiveStatus } from '@shared/activity'
 import type { GameView, PetAppearance } from '@shared/game'
 import { validateManifest } from '@pet/manifest'
 import { assetKey, planLayers } from '@game/look'
+import { DEFAULT_NAME } from '@game/profile'
+import { AURA_FPS, auraCells } from '@pet/ambient'
 import { type ObsSource, type ObsSprites, obsAnimation } from '../integrations/obs-overlay'
 
 // Mêmes calques que l'overlay du bureau, embarqués en data URLs au build.
@@ -30,7 +32,7 @@ export interface ObsDeps {
 export function obsSource(deps: ObsDeps): ObsSource {
   // Les data URLs pèsent ~20 ko par calque : on ne les reconstruit que si l'apparence change.
   let cached: { key: string; sprites: ObsSprites } | null = null
-  const keyOf = (a: PetAppearance): string => [a.stage, ...a.cosmetics].join(':')
+  const keyOf = (a: PetAppearance): string => [a.stage, a.aura ?? '', ...a.cosmetics].join(':')
 
   return {
     state() {
@@ -48,7 +50,8 @@ export function obsSource(deps: ObsDeps): ObsSource {
         linesRemoved: s.today.linesRemoved,
         streak: g.streak.current,
         level: g.level.level,
-        stageName: g.stage.name
+        stageName: g.stage.name,
+        petName: g.petName || DEFAULT_NAME
       }
     },
     sprites() {
@@ -62,7 +65,14 @@ export function obsSource(deps: ObsDeps): ObsSource {
             frameWidth: manifest.frameWidth,
             frameHeight: manifest.frameHeight,
             animations: { ...manifest.animations },
-            layers
+            layers,
+            // 10 s d'aura calculées d'avance, jouées en boucle par la page.
+            aura: a.aura
+              ? Array.from({ length: AURA_FPS * 10 }, (_, i) =>
+                  auraCells(a.aura!, (i + 0.5) / AURA_FPS).map((c) => [c.x, c.y, c.w, c.h, c.color, c.alpha] as [number, number, number, number, string, number])
+                )
+              : [],
+            auraFps: AURA_FPS
           }
         }
       }

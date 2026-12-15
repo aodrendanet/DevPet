@@ -4,7 +4,7 @@ import { ipcMain, safeStorage } from 'electron'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SupportedStorage } from '@supabase/supabase-js'
-import { type FriendsStatus, type ReceivedTreat, isTreat } from '@shared/friends'
+import { type FriendCard, type FriendsStatus, type Leaderboard, type ReceivedTreat, isTreat } from '@shared/friends'
 import type { RoomLayout } from '@shared/room'
 import { APP_IPC } from '@shared/ipc'
 import type { StatsPayload } from '../game/friends'
@@ -63,6 +63,8 @@ export function setupFriends(opts: {
   setRoomOpen(open: boolean): void
   lastTreat: { get(): number; set(id: number): void }
   onTreats(treats: ReceivedTreat[]): void
+  card(): FriendCard
+  onBoard(board: Leaderboard): void
 }): FriendsService {
   const backend =
     SUPABASE_URL && SUPABASE_KEY
@@ -75,7 +77,9 @@ export function setupFriends(opts: {
     onFriendRequest: opts.notifyRequest,
     room: opts.room,
     lastTreat: opts.lastTreat,
-    onTreats: opts.onTreats
+    onTreats: opts.onTreats,
+    card: opts.card,
+    onBoard: opts.onBoard
   })
 
   const str = (v: unknown): string => (typeof v === 'string' ? v : '')

@@ -27,6 +27,10 @@ verront jusqu'à 5 objets sur ton pet (skin, dos…) au lieu de 3. Sans elle, to
 [`migrations/003-rooms.sql`](migrations/003-rooms.sql) (même manip) : il ajoute les pièces ouvertes
 aux amis et les petites attentions. Sans lui, le classement marche quand même.
 
+**Tu as installé le schéma avant les profils ?** Lance aussi
+[`migrations/004-cards.sql`](migrations/004-cards.sql) (même manip) : il ajoute les profils et le
+classement de l'arcade entre amis. Il ne dépend pas de 003 ; sans lui, le reste marche quand même.
+
 ## 3. Inscription sans email de confirmation (recommandé)
 
 Par défaut, Supabase envoie un email de confirmation à chaque inscription, et son service

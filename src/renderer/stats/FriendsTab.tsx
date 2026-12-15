@@ -1,18 +1,22 @@
 // Onglet Friends : créer un compte / se connecter, puis classement entre amis, demandes d'ami,
 // ajout par pseudo et liste d'amis ; objectif d'équipe, pièces ouvertes et visites.
 import { useCallback, useEffect, useState } from 'react'
-import type { FriendEntry, FriendsStatus, Leaderboard, LeaderboardEntry } from '@shared/friends'
+import { STAGES } from '@game/progression'
+import type { FriendEntry, FriendsStatus, Leaderboard, LeaderboardEntry, NewsItem, Vibe } from '@shared/friends'
 import { formatDuration } from '@shared/format'
 import type { GameView } from '@shared/game'
 import { toast } from '../ui/celebrate'
 import { useFriends } from '../ui/hooks'
 import { Icon } from '../ui/Icon'
+import type { IconName } from '../ui/icons'
 import { PetPreview } from './PetPreview'
+import { Profile, VIBE, petNameOf } from './Profile'
 import { RoomVisit, isActive } from './RoomVisit'
+import { ago } from './treats'
 
 /** Ce qui est partagé, dit une seule fois et clairement. */
 const SHARED =
-  'Only your weekly coding time, commits, streak, level and pet look are shared with your friends, plus your room if you open it. Nothing else.'
+  'Your friends see your weekly coding time and commits, streak, level, and your pet: its name, look, mood, achievements, flowers and Hotfix scores. Plus your room if you open it. Nothing else is shared.'
 
 const REFRESH_MS = 60_000
 
@@ -123,6 +127,8 @@ function AccountForm(): React.JSX.Element {
 /** Connecté : classement (soi + amis acceptés), demandes reçues, ajout d'ami, liste d'amis. */
 function Board({ status, game }: { status: FriendsStatus; game: GameView }): React.JSX.Element {
   const [visiting, setVisiting] = useState<LeaderboardEntry | null>(null)
+  const [profile, setProfile] = useState<string | null>(null)
+  const [news, setNews] = useState<NewsItem[]>([])
   const [board, setBoard] = useState<Leaderboard | null>(null)
   const [friends, setFriends] = useState<FriendEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -136,6 +142,8 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
     setError(err)
     if (!('error' in b)) setBoard(b)
     if (!('error' in f)) setFriends(f)
+    // Les nouvelles viennent de la comparaison avec le classement précédent : à lire après lui.
+    setNews(await window.devpetApp.getNews())
   }, [])
 
   // Rafraîchi chaque minute, seulement tant que l'onglet est affiché.
@@ -153,7 +161,13 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
   const outgoing = friends?.filter((f) => f.status === 'pending' && f.outgoing) ?? []
   const accepted = friends?.filter((f) => f.status === 'accepted') ?? []
 
+  // Ma propre humeur vient de la partie : elle change avant le prochain envoi au serveur.
+  const vibeOf = (e: LeaderboardEntry): Vibe | null => (e.isMe ? game.vibe : (e.card?.vibe ?? null))
+
   if (visiting) return <RoomVisit friend={visiting} game={game} onBack={() => setVisiting(null)} />
+  const opened = board?.entries.find((e) => e.userId === profile)
+  if (opened)
+    return <Profile entry={opened} game={game} onBack={() => setProfile(null)} onVisit={() => setVisiting(opened)} />
 
   return (
     <>
@@ -183,7 +197,7 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
                   )}
                 </span>
                 <PetPreview stage={e.stage} cosmetics={e.cosmetics} scale={2} />
-                <span className="who">
+                <button className="who" onClick={() => setProfile(e.userId)} title={`${petNameOf(e)}, see the profile`}>
                   <span className="name">
                     {e.username}
                     {e.isMe && <span className="muted"> (you)</span>}
@@ -197,8 +211,13 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
                     <span>
                       {e.weekCommits} commit{e.weekCommits === 1 ? '' : 's'}
                     </span>
+                    {vibeOf(e) && (
+                      <span title="Current mood">
+                        <Icon name={VIBE[vibeOf(e)!].icon} /> {VIBE[vibeOf(e)!].label}
+                      </span>
+                    )}
                   </span>
-                </span>
+                </button>
                 {!e.isMe && e.hasRoom && (
                   <button className="small-btn visit" onClick={() => setVisiting(e)}>
                     <Icon name="door" /> Visit
@@ -213,10 +232,16 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
           <p className="small">No friends yet. Add them by their Devpet username below: they show up here once they accept.</p>
         )}
         <p className="muted small" style={{ marginBottom: 0 }}>
-          Ranked by coding time this week (Monday to Sunday), then commits.
+          Ranked by coding time this week (Monday to Sunday), then commits. Click a name to open the profile.
         </p>
       </section>
 
+      {!status.cardsAvailable && (
+        <p className="muted small note">
+          Profiles aren't set up on the friends server yet. Its owner needs to run supabase/migrations/004-cards.sql.
+        </p>
+      )}
+      {news.length > 0 && <News items={news} />}
       <RoomSharing status={status} />
       <AddFriend onChange={load} />
 
@@ -238,6 +263,41 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
         Signed in as <strong>{status.username ?? status.email}</strong>. {SHARED}
       </p>
     </>
+  )
+}
+
+const NEWS: Record<NewsItem['kind'], { icon: IconName; text(value: string): string }> = {
+  level: { icon: 'level-up', text: (v) => `reached level ${v}` },
+  evolved: { icon: 'star', text: (v) => `saw their pet evolve into ${STAGES.find((s) => s.stage === Number(v))?.name ?? 'something new'}` },
+  streak: { icon: 'flame', text: (v) => `is on a ${v}-day streak` },
+  achievement: { icon: 'trophy', text: (v) => `unlocked ${v}` },
+  record: { icon: 'gamepad', text: (v) => `scored ${Number(v).toLocaleString('en-US')} in Hotfix` },
+  'passed-me': { icon: 'warning', text: () => 'passed you in the leaderboard' },
+  'i-passed': { icon: 'flag', text: () => 'is now behind you' }
+}
+
+function News({ items }: { items: NewsItem[] }): React.JSX.Element {
+  const [all, setAll] = useState(false)
+  return (
+    <section className="panel">
+      <h2>News</h2>
+      <ul className="news">
+        {items.slice(0, all ? undefined : 6).map((n, i) => (
+          <li key={`${n.at}-${i}`}>
+            <Icon name={NEWS[n.kind].icon} />
+            <span className="grow">
+              <strong>{n.username}</strong> {NEWS[n.kind].text(n.value)}
+            </span>
+            <span className="muted small">{ago(n.at)}</span>
+          </li>
+        ))}
+      </ul>
+      {!all && items.length > 6 && (
+        <button className="link" onClick={() => setAll(true)}>
+          Show all {items.length}
+        </button>
+      )}
+    </section>
   )
 }
 

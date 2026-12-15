@@ -1,9 +1,10 @@
 // La pièce à l'écran : une boucle à 12 images par seconde, seulement quand la fenêtre est visible.
 // Deux usages : la regarder (caresser le pet, allumer une lampe) et l'aménager (glisser les objets).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { type Weather, daylight, weatherAt } from '@game/daylight'
 import { ROOM_H, ROOM_W, furnitureById } from '@game/furniture'
 import type { RoomLayout } from '@shared/room'
+import { usePixelScale } from '../../ui/hooks'
 import { PetActor, type PetLook } from './actor'
 import { drawRoom, isSwitch, itemAt } from './draw'
 
@@ -38,7 +39,7 @@ export function RoomCanvas(props: {
 }): React.JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [scale, setScale] = useState(4)
+  const scale = usePixelScale(box, ROOM_W, props.maxScale)
   const [hover, setHover] = useState(false)
   // La boucle lit toujours les dernières props, sans être relancée à chaque rendu.
   const live = useRef(props)
@@ -50,19 +51,6 @@ export function RoomCanvas(props: {
   useEffect(() => {
     if (props.cheer) actors.current[0]?.pet()
   }, [props.cheer])
-
-  // Échelle : un nombre entier de pixels PHYSIQUES par pixel de la pièce, pour rester net.
-  useLayoutEffect(() => {
-    const el = box.current!
-    const fit = (): void => {
-      const dpr = window.devicePixelRatio
-      setScale(Math.max(1, Math.floor(Math.min(el.clientWidth / ROOM_W, props.maxScale) * dpr)) / dpr)
-    }
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [props.maxScale])
 
   useEffect(() => {
     const ctx = canvas.current!.getContext('2d')!

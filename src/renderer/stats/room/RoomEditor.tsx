@@ -189,6 +189,8 @@ export function RoomEditor({ game, look, onClose }: { game: GameView; look: PetL
     const base = cancelTrial()
     const placed = base.items.filter((i) => i.id === f.id).length
     const have = game.room.furniture[f.id] ?? 0
+    if (f.grown && have === 0)
+      return toast({ icon: 'sprout', title: `Grow a ${f.name.toLowerCase()} first`, body: 'This one comes from the garden, not from the shop.' })
     if (base.items.length >= MAX_PLACED) return toast({ icon: 'warning', title: 'The room is full', kind: 'error' })
     if (have <= placed && (f.price === 0 || have >= MAX_COPIES)) {
       // Plus d'exemplaire disponible : on montre celui qui est déjà posé.
@@ -356,7 +358,7 @@ export function RoomEditor({ game, look, onClose }: { game: GameView; look: PetL
               return (
                 <button
                   key={f.id}
-                  className={`furniture-card r-${f.rarity} ${trial?.id === f.id || def?.id === f.id ? 'selected' : ''}`}
+                  className={`furniture-card r-${f.rarity} ${f.grown && have === 0 ? 'ungrown' : ''} ${trial?.id === f.id || def?.id === f.id ? 'selected' : ''}`}
                   onClick={() => add(f)}
                 >
                   <div className="furniture-art">
@@ -367,9 +369,11 @@ export function RoomEditor({ game, look, onClose }: { game: GameView; look: PetL
                     text={
                       have > placed
                         ? `Place${have - placed > 1 ? ` (${have - placed} left)` : ''}`
-                        : f.price === 0 || have >= MAX_COPIES
-                          ? 'In the room'
-                          : null
+                        : f.grown && have === 0
+                          ? 'Grow it'
+                          : f.price === 0 || have >= MAX_COPIES
+                            ? 'In the room'
+                            : null
                     }
                     on={have > placed}
                     note={have > 0 && have <= placed ? `${have} placed` : undefined}
@@ -381,7 +385,9 @@ export function RoomEditor({ game, look, onClose }: { game: GameView; look: PetL
             })}
       </div>
       <p className="muted small">
-        Different pieces of furniture make the room cozier. Duplicates are just for looks.
+        {category === 'garden'
+          ? 'Flowers you picked in the garden. Each species makes the room cozier, the rarest ones even more.'
+          : 'Different pieces of furniture make the room cozier. Duplicates are just for looks.'}
       </p>
     </section>
   )

@@ -51,7 +51,7 @@ export function RoomVisit({ friend, game, onBack }: {
       <div className="visit-head">
         <h2 className="title">{friend.username}'s room</h2>
         {layout && <Hearts cozy={cozyLevel(layout.items)} />}
-        <button onClick={onBack}>Back to friends</button>
+        <button onClick={onBack}>Back</button>
       </div>
       {error && <div className="error-banner">{error}</div>}
       {!layout && !error && <p className="muted">Knocking on the door…</p>}

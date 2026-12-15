@@ -242,9 +242,36 @@ describe('pièces et attentions', () => {
     await rpc(BOB, `select public.respond_friend_request($1, true)`, [ALICE])
   })
 
-  it('la migration 003 est exactement la fin de schema.sql', () => {
-    const migration = readFileSync(resolve(import.meta.dirname, '../../supabase/migrations/003-rooms.sql'), 'utf8')
-    expect(SCHEMA.replaceAll('\r\n', '\n').endsWith(migration.replaceAll('\r\n', '\n'))).toBe(true)
+  it('schema.sql contient la migration 003, puis finit par la 004', () => {
+    const read = (file: string): string => readFileSync(resolve(import.meta.dirname, '../../supabase/migrations', file), 'utf8').replaceAll('\r\n', '\n')
+    const schema = SCHEMA.replaceAll('\r\n', '\n')
+    expect(schema.includes(read('003-rooms.sql').trimEnd())).toBe(true)
+    expect(schema.trimEnd().endsWith(read('004-cards.sql').trimEnd())).toBe(true)
+  })
+
+  it('un profil se voit entre amis acceptés seulement, et ne se modifie que par son propriétaire', async () => {
+    const save = (user: string | null, owner: string, card: unknown): Promise<unknown> =>
+      rpc(user, `insert into public.cards (user_id, card) values ($1, $2) on conflict (user_id) do update set card = excluded.card`, [owner, card])
+    const seen = (user: string): Promise<unknown[]> => rpc(user, `select user_id, card from public.cards order by user_id`)
+    await save(ALICE, ALICE, { petName: 'Pixel' })
+    await save(ALICE, ALICE, { petName: 'Comet' })
+    expect(await seen(ALICE)).toEqual([{ user_id: ALICE, card: { petName: 'Comet' } }])
+    expect(await seen(BOB)).toHaveLength(1)
+    expect(await seen(CARL)).toEqual([])
+    await expect(save(BOB, ALICE, { petName: 'Hacked' })).rejects.toThrow()
+    await expect(save(null, ALICE, {})).rejects.toThrow(/permission denied/)
+    await expect(save(BOB, BOB, { petName: 'x'.repeat(4000) })).rejects.toThrow(/check constraint/)
+    await expect(save(BOB, BOB, '[]')).rejects.toThrow(/check constraint/)
+    await expect(rpc(ALICE, `delete from public.cards`)).rejects.toThrow(/permission denied/)
+    // Une amitié retirée coupe l'accès, un compte supprimé efface la carte.
+    await rpc(BOB, `select public.remove_friend($1)`, [ALICE])
+    expect(await seen(BOB)).toEqual([])
+    await rpc(ALICE, `select public.delete_my_account()`)
+    expect((await db.query(`select * from public.cards`)).rows).toEqual([])
+  })
+
+  it('la migration 004 peut être relancée, même sans les pièces', async () => {
+    await db.exec(readFileSync(resolve(import.meta.dirname, '../../supabase/migrations/004-cards.sql'), 'utf8'))
   })
 
   it('une pièce se voit entre amis acceptés seulement, et ne se modifie que par son propriétaire', async () => {

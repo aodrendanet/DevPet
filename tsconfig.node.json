@@ -60,6 +60,8 @@
     "src/pet/animator.ts",
     "src/pet/behavior.ts",
     "src/pet/physics.ts",
+    "src/pet/ambient.ts",
+    "src/pet/pixel-font.ts",
     "assets/pets/*/spritesheet.json"
   ],
   "exclude": [
