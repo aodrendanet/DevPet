@@ -52,7 +52,12 @@ const ASSETS = new Map(
 
 async function main(): Promise<void> {
   const api = window.devpet
+  // Écouté AVANT de demander l'état initial : le compte se connecte pendant que les images chargent,
+  // et un message reçu sans personne pour l'écouter serait perdu (le pet rebondirait à tort).
+  const edges = { open: false }
+  api.onExit((open) => (edges.open = open))
   const initial = await api.getInitialState()
+  edges.open = initial.exit
   const manifest = validateManifest(manifestJson)
   const sheet = await SpriteSheet.load(spritesheetUrl, manifest)
 
@@ -95,7 +100,7 @@ async function main(): Promise<void> {
 
   let workArea: Rect = initial.workArea
   // `world` est réutilisé (muté) : la simulation garde la même référence.
-  const world: World = { width: 0, height: 0, petWidth: 0, petHeight: 0, walkSpeed: initial.pet.walkSpeed, exit: initial.exit }
+  const world: World = { width: 0, height: 0, petWidth: 0, petHeight: 0, walkSpeed: initial.pet.walkSpeed }
   let layout: PetWindowLayout = petWindowLayout(1, 1)
 
   /** Recalcule tout ce qui dépend de l'écran (zone de travail, DPI). */
@@ -149,6 +154,7 @@ async function main(): Promise<void> {
 
   // ---------------------------------------------------------------- boucle
   const loop = new AdaptiveLoop((dt) => {
+    world.exit = edges.open
     update(pet, dt, world, Math.random)
     if (pet.state === 'away') {
       api.left(launchOf(pet, world)) // sorti de l'écran : le main masque la fenêtre (ou la ferme)
@@ -258,7 +264,6 @@ async function main(): Promise<void> {
   })
 
   // ---------------------------------------------------------------- voyages chez les amis
-  api.onExit((open) => (world.exit = open))
   api.onArrive((arrival) => {
     enterFrom(arrival)
     placeWindow() // hors de l'écran, avant que la fenêtre ne réapparaisse

@@ -94,12 +94,18 @@ export class OverlayWindow {
   show(): void {
     if (this.win.isDestroyed()) return
     this.win.showInactive()
+    this.win.webContents.setBackgroundThrottling(false) // voir hide()
     this.win.webContents.send(IPC.visibility, true)
   }
 
   hide(): void {
     if (this.win.isDestroyed()) return
     this.win.setIgnoreMouseEvents(true, { forward: true })
+    // Défaut d'Electron sous Windows : avec `backgroundThrottling: false`, la page ne se sait jamais
+    // cachée, et au réaffichage sa fenêtre interne (celle qui reçoit les clics) reste masquée : le
+    // survol marche encore, mais le pet ne se laisse plus attraper. On rétablit donc le
+    // comportement normal tant que la fenêtre est cachée.
+    this.win.webContents.setBackgroundThrottling(true)
     this.win.hide()
     this.win.webContents.send(IPC.visibility, false)
   }
