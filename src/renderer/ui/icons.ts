@@ -27,6 +27,138 @@ export const ICON_PALETTE: Record<string, string> = {
 }
 
 const ICON_GRIDS = {
+  home: [
+    '....k....',
+    '...krk...',
+    '..krrrk..',
+    '.krrrrrk.',
+    'krrrrrrrk',
+    '.kswwwsk.',
+    '.kswkwsk.',
+    '.kswkwsk.',
+    '.kkkkkkk.'
+  ],
+  heart: [
+    '.........',
+    '.kk...kk.',
+    'krrk.krrk',
+    'krwrkrrrk',
+    'krrrrrrRk',
+    '.krrrrRk.',
+    '..krrRk..',
+    '...kRk...',
+    '....k....'
+  ],
+  quest: [
+    '.kkkkkkk.',
+    'ksswwwwwk',
+    'kkkwwwwwk',
+    '..kwkkkwk',
+    '..kwwwwwk',
+    '..kwkkkwk',
+    'kkkwwwwwk',
+    'ksssssssk',
+    'kkkkkkkkk'
+  ],
+  target: [
+    '..kkkkk..',
+    '.krrrrrk.',
+    'krwwwwwrk',
+    'krwrrrwrk',
+    'krwryrwrk',
+    'krwrrrwrk',
+    'krwwwwwrk',
+    '.krrrrrk.',
+    '..kkkkk..'
+  ],
+  flip: [
+    '.........',
+    '..k...k..',
+    '.kw...wk.',
+    'kwwkkkwwk',
+    'kwwwwwwwk',
+    'kwwkkkwwk',
+    '.kw...wk.',
+    '..k...k..',
+    '.........'
+  ],
+  undo: [
+    '...k.....',
+    '..kwk....',
+    '.kwwkkkk.',
+    'kwwwwwwwk',
+    '.kwwkkkwk',
+    '..kwk.kwk',
+    '...k..kwk',
+    '...kkkwwk',
+    '...kkkkk.'
+  ],
+  brush: [
+    '......kkk',
+    '.....knnk',
+    '....knnk.',
+    '...knnk..',
+    '..kllk...',
+    '.kbblk...',
+    'kbbbk....',
+    'kbbk.....',
+    'kkk......'
+  ],
+  coffee: [
+    '..w...w..',
+    '...w.w...',
+    '.kkkkkk..',
+    '.kNNNNkkk',
+    '.kwwwwk.k',
+    '.kwwwwkkk',
+    '.kwwwwk..',
+    '.klwwlk..',
+    '..kkkk...'
+  ],
+  cookie: [
+    '..kkkkk..',
+    '.kssssok.',
+    'ksNsssook',
+    'kssssNsok',
+    'ksNsssook',
+    'kssssssok',
+    'koNssNook',
+    '.kooooNk.',
+    '..kkkkk..'
+  ],
+  camera: [
+    '.........',
+    '..kkk....',
+    'kkdddkkkk',
+    'kdddddddk',
+    'kddkkkdyk',
+    'kdkcbbkdk',
+    'kdkbbbkdk',
+    'kddkkkddk',
+    'kkkkkkkkk'
+  ],
+  door: [
+    '.kkkkkkk.',
+    '.knnnnnk.',
+    '.knNNNnk.',
+    '.knNNNnk.',
+    '.knnnnnk.',
+    '.knnnnyk.',
+    '.knNNNnk.',
+    '.knnnnnk.',
+    'kkkkkkkkk'
+  ],
+  box: [
+    '.........',
+    '.kkkkkkk.',
+    'knnnsnnnk',
+    'kkkkkkkkk',
+    'knnkkknnk',
+    'knnnnnnnk',
+    'knnnnnnnk',
+    'kNNNNNNNk',
+    'kkkkkkkkk'
+  ],
   clock: [
     '..kkkkk..',
     '.kwwwwwk.',

@@ -4,9 +4,11 @@ import { ipcMain, safeStorage } from 'electron'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SupportedStorage } from '@supabase/supabase-js'
-import type { FriendsStatus } from '@shared/friends'
+import { type FriendsStatus, type ReceivedTreat, isTreat } from '@shared/friends'
+import type { RoomLayout } from '@shared/room'
 import { APP_IPC } from '@shared/ipc'
 import type { StatsPayload } from '../game/friends'
+import { visitedLayout } from '../game/furniture'
 import { FriendsService } from '../integrations/friends-service'
 import { supabaseBackend } from './supabase-backend'
 
@@ -56,6 +58,11 @@ export function setupFriends(opts: {
   broadcast(status: FriendsStatus): void
   /** Nouvelle demande d'ami reçue. */
   notifyRequest(username: string): void
+  /** Ma pièce si je l'ai ouverte aux amis, sinon null. */
+  room(): RoomLayout | null
+  setRoomOpen(open: boolean): void
+  lastTreat: { get(): number; set(id: number): void }
+  onTreats(treats: ReceivedTreat[]): void
 }): FriendsService {
   const backend =
     SUPABASE_URL && SUPABASE_KEY
@@ -65,7 +72,10 @@ export function setupFriends(opts: {
     backend,
     payload: opts.payload,
     onStatus: opts.broadcast,
-    onFriendRequest: opts.notifyRequest
+    onFriendRequest: opts.notifyRequest,
+    room: opts.room,
+    lastTreat: opts.lastTreat,
+    onTreats: opts.onTreats
   })
 
   const str = (v: unknown): string => (typeof v === 'string' ? v : '')
@@ -86,6 +96,23 @@ export function setupFriends(opts: {
   ipcMain.handle(APP_IPC.addFriend, (_e, username: unknown) => service.addFriend(str(username)))
   ipcMain.handle(APP_IPC.respondFriend, (_e, id: unknown, accept: unknown) => service.respond(str(id), accept === true))
   ipcMain.handle(APP_IPC.removeFriend, (_e, id: unknown) => service.removeFriend(str(id)))
+  ipcMain.handle(APP_IPC.setRoomOpen, async (_e, open: unknown) => {
+    opts.setRoomOpen(open === true)
+    const result = await service.syncRoom()
+    // Ouverture refusée par le serveur : on ne laisse pas croire que la pièce est visible.
+    if (!result.ok && open === true) opts.setRoomOpen(false)
+    opts.broadcast(service.status())
+    return result
+  })
+  ipcMain.handle(APP_IPC.visitRoom, async (_e, id: unknown) => {
+    const result = await service.visit(str(id))
+    // Le plan vient d'un autre joueur : il est validé comme n'importe quelle donnée extérieure.
+    return 'error' in result ? result : { layout: visitedLayout(result.layout) }
+  })
+  ipcMain.handle(APP_IPC.sendTreat, (_e, id: unknown, kind: unknown) =>
+    isTreat(kind) ? service.sendTreat(str(id), kind) : { ok: false, error: 'Unknown treat.' }
+  )
+  ipcMain.handle(APP_IPC.getTreats, () => service.treats())
 
   void service.start()
   return service

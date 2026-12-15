@@ -1482,3 +1482,255 @@ label {
     animation: none;
   }
 }
+
+/* ─── Pièce du pet ───────────────────────────────────────────────────────────────────── */
+.room-view,
+.room-editor {
+  margin: 0 var(--px) 22px;
+}
+.room-box {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+}
+.room-canvas {
+  --frame: var(--ink);
+  --w: var(--px);
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+  margin: var(--px);
+  box-shadow:
+    0 calc(var(--w) * -1) 0 0 var(--frame),
+    0 var(--w) 0 0 var(--frame),
+    calc(var(--w) * -1) 0 0 0 var(--frame),
+    var(--w) 0 0 0 var(--frame),
+    0 calc(var(--w) * 2) 0 0 var(--drop);
+}
+.room-canvas.hand {
+  cursor: pointer;
+}
+.room-canvas.grab {
+  cursor: grab;
+}
+.room-canvas.grab:active {
+  cursor: grabbing;
+}
+.room-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 16px;
+}
+.hearts {
+  display: inline-flex;
+  gap: 4px;
+  line-height: 0;
+}
+.room-visitors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.room-visitors li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* La pièce reste sous les yeux pendant qu'on fait défiler le catalogue. */
+.editor-top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 6px 0 14px;
+  margin-bottom: 8px;
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+}
+.editor-top .room-box {
+  flex: 0 0 540px;
+}
+.editor-side {
+  flex: 1;
+  min-width: 0;
+  margin: var(--px);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.editor-cozy,
+.editor-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.editor-selection {
+  background: var(--well);
+  padding: 9px 10px;
+  flex: 1;
+}
+.editor-selection button:first-of-type {
+  margin-top: auto;
+}
+.editor-actions {
+  display: flex;
+  gap: 8px;
+}
+.editor-selection button,
+.editor-actions button {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.editor-time {
+  display: flex;
+  justify-content: space-between;
+}
+.editor-time button {
+  font-size: 19px;
+  padding: 2px 7px 4px;
+  background: var(--well);
+  color: var(--muted);
+}
+.editor-time button[aria-pressed='true'] {
+  background: var(--raised);
+  color: var(--text);
+  --frame: var(--orange);
+}
+.chip.plain {
+  padding-left: 10px;
+}
+.furniture-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.furniture-card {
+  --w: var(--px);
+  margin: var(--px);
+  padding: 10px 6px 10px;
+  background: var(--panel);
+  flex-direction: column;
+  gap: 5px;
+}
+.furniture-card:hover:not(:disabled) {
+  background: var(--raised);
+}
+.furniture-card.selected {
+  --frame: var(--orange);
+  background: var(--raised);
+}
+.furniture-card .name {
+  font: 600 13px/1.2 'Segoe UI', system-ui, sans-serif;
+}
+.furniture-art {
+  height: 96px;
+  display: grid;
+  place-items: center;
+}
+.surface-art {
+  width: 128px;
+  height: 62px;
+  object-fit: none;
+  zoom: 1;
+}
+.card-note {
+  margin-left: 4px;
+}
+
+/* ─── Quêtes et minuteur ─────────────────────────────────────────────────────────────── */
+.quests {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.quests li {
+  background: var(--well);
+  padding: 8px 10px 9px;
+}
+.quests .quest-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.quests li.done .quest-line {
+  margin-bottom: 0;
+  color: var(--muted);
+}
+.focus-panel {
+  display: flex;
+  flex-direction: column;
+}
+.focus-clock {
+  font: 400 64px/1 var(--pixel-font);
+  margin: 4px 0 12px;
+}
+.focus-options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.focus-options button {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px 9px;
+}
+.focus-options .minutes {
+  font-size: 30px;
+}
+.hint-panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ─── Amis : pièces et objectif d'équipe ─────────────────────────────────────────────── */
+.team-goal .progress {
+  margin: 10px 0;
+}
+.room-share {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.leaderboard .visit {
+  flex: none;
+}
+.active-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  background: var(--green);
+}
+.treats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.treats button {
+  padding: 6px 12px 8px;
+}
+.visit-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 var(--px) 14px;
+}
+.visit-head h2 {
+  margin: 0;
+  flex: 1;
+}

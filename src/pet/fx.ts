@@ -5,6 +5,7 @@
 // requestAnimationFrame qui ne tourne QUE pendant un effet (1 à 2 s), puis s'arrête d'elle-même :
 // au repos, zéro travail. Tout est dessiné en carrés de la taille d'un pixel du sprite, pour
 // rester dans le style pixel art du pet.
+import type { TreatKind } from '@shared/friends'
 import type { PetFx } from '@shared/game'
 import { GLYPH_H, GLYPH_W, glyph, textWidth } from './pixel-font'
 
@@ -23,6 +24,14 @@ const RARITY_FX = {
   epic: ['#d29bff', '#ff8fd8', '#9c6bff'],
   legendary: ['#ffd23f', '#ff9a3c', '#fff1a8', '#e2583e']
 } as const
+
+const TREAT_FX: Record<TreatKind, { text: string; colors: readonly string[] }> = {
+  heart: { text: 'LOVE!', colors: ['#ff8fb1', '#e2583e', '#ffd9e4'] },
+  coffee: { text: 'COFFEE!', colors: ['#d9a066', '#a8703f', '#fff8e8'] },
+  cookie: { text: 'COOKIE!', colors: ['#ffc878', '#a8703f', '#6b4426'] },
+  flower: { text: 'FLOWER!', colors: ['#ff8fb1', '#7cc35a', '#ffd23f'] },
+  star: { text: 'STAR!', colors: ['#ffd23f', '#fff1a8', '#ff9a3c'] }
+}
 
 interface Particle {
   kind: 'coin' | 'spark' | 'confetti' | 'ring' | 'text'
@@ -192,6 +201,18 @@ export class FxLayer {
       case 'streak':
         this.text(`${fx.days} DAY STREAK`, 4, '#ffb070', 0, 2)
         this.burst(20, 'confetti', 65, FLAMES)
+        break
+      case 'quest':
+        this.text('QUEST DONE', 4, '#9fe4ff', 0, 2)
+        this.text(`+${fx.reward}`, 11, GOLD, 0.3, 1.8)
+        this.burst(5, 'coin', 55, [GOLD], 0.3)
+        this.sparkleAround(8)
+        break
+      case 'treat':
+        // Attention d'un ami : le mot, et une pluie de la bonne couleur.
+        this.text(TREAT_FX[fx.treat].text, top - 9, TREAT_FX[fx.treat].colors[0]!, 0, 2)
+        this.burst(18, 'confetti', 60, TREAT_FX[fx.treat].colors)
+        this.sparkleAround(8)
         break
       case 'chest': {
         // Coffre ouvert dans la boutique : le pet fête la trouvaille, plus fort si elle est rare.

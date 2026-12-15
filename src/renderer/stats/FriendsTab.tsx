@@ -1,19 +1,22 @@
 // Onglet Friends : créer un compte / se connecter, puis classement entre amis, demandes d'ami,
-// ajout par pseudo et liste d'amis.
+// ajout par pseudo et liste d'amis ; objectif d'équipe, pièces ouvertes et visites.
 import { useCallback, useEffect, useState } from 'react'
-import type { FriendEntry, FriendsStatus, Leaderboard } from '@shared/friends'
+import type { FriendEntry, FriendsStatus, Leaderboard, LeaderboardEntry } from '@shared/friends'
 import { formatDuration } from '@shared/format'
+import type { GameView } from '@shared/game'
+import { toast } from '../ui/celebrate'
 import { useFriends } from '../ui/hooks'
 import { Icon } from '../ui/Icon'
 import { PetPreview } from './PetPreview'
+import { RoomVisit, isActive } from './RoomVisit'
 
 /** Ce qui est partagé, dit une seule fois et clairement. */
 const SHARED =
-  'Only your weekly coding time, commits, streak, level and pet look are shared with other players. Nothing else.'
+  'Only your weekly coding time, commits, streak, level and pet look are shared with your friends, plus your room if you open it. Nothing else.'
 
 const REFRESH_MS = 60_000
 
-export function FriendsTab(): React.JSX.Element {
+export function FriendsTab({ game }: { game: GameView }): React.JSX.Element {
   const status = useFriends()
   if (!status) return <p className="muted">Loading…</p>
   if (!status.configured) {
@@ -27,7 +30,7 @@ export function FriendsTab(): React.JSX.Element {
       </section>
     )
   }
-  return status.signedIn ? <Board status={status} /> : <AccountForm />
+  return status.signedIn ? <Board status={status} game={game} /> : <AccountForm />
 }
 
 function AccountForm(): React.JSX.Element {
@@ -118,7 +121,8 @@ function AccountForm(): React.JSX.Element {
 }
 
 /** Connecté : classement (soi + amis acceptés), demandes reçues, ajout d'ami, liste d'amis. */
-function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
+function Board({ status, game }: { status: FriendsStatus; game: GameView }): React.JSX.Element {
+  const [visiting, setVisiting] = useState<LeaderboardEntry | null>(null)
   const [board, setBoard] = useState<Leaderboard | null>(null)
   const [friends, setFriends] = useState<FriendEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -149,9 +153,12 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
   const outgoing = friends?.filter((f) => f.status === 'pending' && f.outgoing) ?? []
   const accepted = friends?.filter((f) => f.status === 'accepted') ?? []
 
+  if (visiting) return <RoomVisit friend={visiting} game={game} onBack={() => setVisiting(null)} />
+
   return (
     <>
       {incoming.length > 0 && <Requests requests={incoming} onChange={load} />}
+      {board && board.entries.length > 1 && <TeamGoal entries={board.entries} />}
 
       <section className="panel">
         <div className="header-line">
@@ -180,6 +187,7 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
                   <span className="name">
                     {e.username}
                     {e.isMe && <span className="muted"> (you)</span>}
+                    {!e.isMe && isActive(e) && <span className="active-dot" role="img" title="Coded in the last 20 minutes" aria-label="Active now" />}
                   </span>
                   <span className="meta muted small">
                     <span>Level {e.level}</span>
@@ -191,6 +199,11 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
                     </span>
                   </span>
                 </span>
+                {!e.isMe && e.hasRoom && (
+                  <button className="small-btn visit" onClick={() => setVisiting(e)}>
+                    <Icon name="door" /> Visit
+                  </button>
+                )}
                 <span className="time">{formatDuration(e.weekSeconds)}</span>
               </li>
             ))}
@@ -204,6 +217,7 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
         </p>
       </section>
 
+      <RoomSharing status={status} />
       <AddFriend onChange={load} />
 
       {(accepted.length > 0 || outgoing.length > 0) && (
@@ -224,6 +238,61 @@ function Board({ status }: { status: FriendsStatus }): React.JSX.Element {
         Signed in as <strong>{status.username ?? status.email}</strong>. {SHARED}
       </p>
     </>
+  )
+}
+
+/** Heures visées par joueur et par semaine : l'objectif grandit avec le groupe. */
+const TEAM_HOURS = 5
+
+/** Objectif commun de la semaine : calculé avec les temps déjà visibles dans le classement. */
+function TeamGoal({ entries }: { entries: LeaderboardEntry[] }): React.JSX.Element {
+  const goal = entries.length * TEAM_HOURS * 3600
+  const total = entries.reduce((sum, e) => sum + e.weekSeconds, 0)
+  return (
+    <section className="panel team-goal">
+      <div className="header-line">
+        <h2>Team goal</h2>
+        <span className="num-font">
+          {formatDuration(total)} of {goal / 3600} h
+        </span>
+      </div>
+      <div className="progress gold">
+        <div style={{ width: `${Math.min(100, (total / goal) * 100)}%` }} />
+      </div>
+      <p className="muted small flush">
+        {total >= goal
+          ? 'Goal reached together. Anything more this week is a bonus.'
+          : `${formatDuration(goal - total)} to go before Sunday night, all ${entries.length} of you together.`}
+      </p>
+    </section>
+  )
+}
+
+function RoomSharing({ status }: { status: FriendsStatus }): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  const toggle = async (): Promise<void> => {
+    setBusy(true)
+    const r = await window.devpetApp.setRoomOpen(!status.roomOpen)
+    setBusy(false)
+    if (!r.ok) toast({ icon: 'warning', title: r.error, kind: 'error' }, 7000)
+  }
+  return (
+    <section className="panel room-share">
+      <Icon name="door" scale={4} />
+      <div className="grow">
+        <h2>{status.roomOpen ? 'Your room is open' : 'Open your room'}</h2>
+        <p className="muted small flush">
+          {!status.roomsAvailable
+            ? "Room visits aren't set up on the friends server yet. Its owner needs to run supabase/migrations/003-rooms.sql."
+            : status.roomOpen
+              ? 'Friends can visit it and leave something for your pet. Closing it removes it from the server.'
+              : 'Let your friends visit your room and leave a coffee, a cookie or a flower for your pet. Only the furniture is shared.'}
+        </p>
+      </div>
+      <button className={status.roomOpen ? '' : 'primary'} disabled={busy} onClick={() => void toggle()}>
+        {status.roomOpen ? 'Close room' : 'Open room'}
+      </button>
+    </section>
   )
 }
 

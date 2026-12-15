@@ -10,6 +10,10 @@ const ASSETS = new Map(
   ).map(([path, url]) => [assetKey(path), url])
 )
 
+/** Fichiers à superposer pour ce pet, dans l'ordre de dessin. */
+export const petLayerUrls = (stage: number, cosmetics: readonly string[]): string[] =>
+  planLayers(stage, cosmetics, (k) => ASSETS.has(k)).keys.map((k) => ASSETS.get(k)!)
+
 type AnimName = keyof typeof manifest.animations
 
 export function PetPreview(props: {
@@ -25,7 +29,7 @@ export function PetPreview(props: {
   const fw = manifest.frameWidth
   const fh = manifest.frameHeight
   const a = manifest.animations[props.anim ?? 'idle']
-  const urls = planLayers(props.stage, props.cosmetics, (k) => ASSETS.has(k)).keys.map((k) => ASSETS.get(k)!)
+  const urls = petLayerUrls(props.stage, props.cosmetics)
   const animated = !props.still && a.frames > 1
   // Chaque calque est un fond CSS : la feuille entière, décalée sur la ligne de l'animation ;
   // `background-position-x` défile par sauts d'une frame (steps) pour l'animer.

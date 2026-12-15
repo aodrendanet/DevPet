@@ -1,6 +1,7 @@
 // Preload de l'overlay : le SEUL pont entre la page (non fiable par principe) et Electron.
 // Avec contextIsolation + sandbox, la page n'a accès ni à Node ni à ipcRenderer : elle ne voit
 // que ces fonctions, aux arguments contrôlés.
+import { isTreat } from '@shared/friends'
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type DevpetOverlayApi } from '@shared/ipc'
 import { PET_MOODS, type PetMood, type PetReaction } from '@shared/mood'
@@ -42,11 +43,14 @@ function isFx(v: unknown): v is PetFx {
     case 'evolve':
       return n('stage')
     case 'achievement':
+    case 'quest':
       return n('reward')
     case 'streak':
       return n('days')
     case 'purchase':
       return true
+    case 'treat':
+      return isTreat(fx.treat)
     case 'chest':
       return fx.rarity === 'common' || fx.rarity === 'rare' || fx.rarity === 'epic' || fx.rarity === 'legendary'
     default:

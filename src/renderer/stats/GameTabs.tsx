@@ -1,16 +1,16 @@
-// Onglets "Pet", "Shop" et "Achievements". Tout vient de la vue calculée par le main (GameView) :
+// Onglets "Home", "Shop" et "Achievements". Tout vient de la vue calculée par le main (GameView) :
 // cette fenêtre n'invente aucun chiffre, elle affiche et transmet les clics.
 import { useState } from 'react'
-import roomUrl from '@assets/ui/room.png'
 import closetUrl from '@assets/ui/closet.png'
 import { formatDuration } from '@shared/format'
 import type { AchievementView, GameView, ShopItemView, SlotName } from '@shared/game'
 import { confettiFrom, toast } from '../ui/celebrate'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/icons'
-import { Amber, Coins, RARITY_LABEL, SLOT_ICON, SLOT_LABEL, Scene, effectsOf, equippedIds, tryOn } from './bits'
+import { Amber, Coins, RARITY_LABEL, SLOT_ICON, SLOT_LABEL, Scene, effectsOf, tryOn } from './bits'
 import { ChestsView, ItemCard } from './Chests'
 import { PetPreview } from './PetPreview'
+import { RoomPanel } from './room/RoomPanel'
 
 export const ACHIEVEMENT_ICON: Record<string, IconName> = {
   'first-steps': 'flag',
@@ -30,13 +30,22 @@ export const ACHIEVEMENT_ICON: Record<string, IconName> = {
   'level-10': 'chevrons',
   'level-25': 'medal',
   collector: 'chest',
-  fashionista: 'crown'
+  fashionista: 'crown',
+  homebody: 'home',
+  'cozy-max': 'heart',
+  'quests-10': 'quest',
+  'quests-100': 'trophy',
+  'focus-10': 'target'
 }
 
 const OUTFIT_SLOTS: readonly SlotName[] = ['skin', 'head', 'face', 'neck', 'back', 'aura', 'trail']
 
-// ─── Pet ─────────────────────────────────────────────────────────────────────────────────────
-export function PetTab({ game, openShop }: { game: GameView; openShop(): void }): React.JSX.Element {
+// ─── Home ────────────────────────────────────────────────────────────────────────────────────
+export function HomeTab({ game, coding, openShop }: {
+  game: GameView
+  coding: boolean
+  openShop(): void
+}): React.JSX.Element {
   const next = game.nextStage
   const hours = game.totalSeconds / 3600
   const prevHours = game.stages[game.stage.stage - 1]?.hours ?? 0
@@ -45,17 +54,10 @@ export function PetTab({ game, openShop }: { game: GameView; openShop(): void })
   const worn = game.shop.filter((i) => i.equipped)
   return (
     <>
-      <section className="panel pet-hero">
-        <Scene
-          src={roomUrl}
-          width={104}
-          height={64}
-          feet={{ x: 52, y: 58 }}
-          stage={game.stage.stage}
-          cosmetics={equippedIds(game)}
-          {...effectsOf(game, equippedIds(game))}
-        />
-        <div className="grow pet-info">
+      <RoomPanel game={game} coding={coding} />
+
+      <section className="panel">
+        <div className="pet-info">
           <h2 className="title">{game.stage.name}</h2>
           <p className="muted small flush">
             Evolution {game.stage.stage} of {game.stages.length}

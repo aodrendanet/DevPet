@@ -28,6 +28,10 @@ const api: DevpetAppApi = {
   equip: (slot, itemId) => ipcRenderer.invoke(APP_IPC.equip, String(slot), itemId === null ? null : String(itemId)),
   openChest: () => ipcRenderer.invoke(APP_IPC.openChest),
   tradeAmber: () => ipcRenderer.invoke(APP_IPC.tradeAmber),
+  setRoom: (layout) => ipcRenderer.invoke(APP_IPC.setRoom, layout),
+  buyFurniture: (id) => ipcRenderer.invoke(APP_IPC.buyFurniture, String(id)),
+  setFocus: (minutes) => ipcRenderer.invoke(APP_IPC.setFocus, minutes === null ? null : Number(minutes)),
+  openSettings: () => ipcRenderer.invoke(APP_IPC.openSettings),
   getHistory: (days) => ipcRenderer.invoke(APP_IPC.getHistory, Number(days)),
   setNotifications: (enabled) => ipcRenderer.invoke(APP_IPC.setNotifications, enabled === true),
   setAutoStart: (enabled) => ipcRenderer.invoke(APP_IPC.setAutoStart, enabled === true),
@@ -51,7 +55,12 @@ const api: DevpetAppApi = {
   getFriendList: () => ipcRenderer.invoke(APP_IPC.getFriendList),
   addFriend: (username) => ipcRenderer.invoke(APP_IPC.addFriend, String(username)),
   respondFriend: (requesterId, accept) => ipcRenderer.invoke(APP_IPC.respondFriend, String(requesterId), accept === true),
-  removeFriend: (userId) => ipcRenderer.invoke(APP_IPC.removeFriend, String(userId))
+  removeFriend: (userId) => ipcRenderer.invoke(APP_IPC.removeFriend, String(userId)),
+  setRoomOpen: (open) => ipcRenderer.invoke(APP_IPC.setRoomOpen, open === true),
+  visitRoom: (userId) => ipcRenderer.invoke(APP_IPC.visitRoom, String(userId)),
+  sendTreat: (userId, kind) => ipcRenderer.invoke(APP_IPC.sendTreat, String(userId), String(kind)),
+  getTreats: () => ipcRenderer.invoke(APP_IPC.getTreats),
+  copyPhoto: ({ x, y, width, height }) => ipcRenderer.invoke(APP_IPC.copyPhoto, { x, y, width, height })
 }
 
 contextBridge.exposeInMainWorld('devpetApp', api)

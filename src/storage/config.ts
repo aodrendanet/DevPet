@@ -24,6 +24,10 @@ export interface AppConfig {
    * l'app installée ; ensuite, seul le choix de l'utilisateur compte.)
    */
   autoStartConfigured: boolean
+  /** Pièce ouverte aux amis (fermée par défaut : rien n'est partagé sans le demander). */
+  roomOpen: boolean
+  /** Dernière attention d'ami déjà annoncée. */
+  lastTreat: number
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -39,7 +43,9 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   // Le jeton vide est remplacé par un secret aléatoire au démarrage (main/index.ts).
   integrations: Object.freeze({ localServer: false, port: 47823, token: '' }),
   notifications: true,
-  autoStartConfigured: false
+  autoStartConfigured: false,
+  roomOpen: false,
+  lastTreat: 0
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -120,6 +126,8 @@ export function normalizeConfig(raw: unknown): AppConfig {
     tracking: normalizeTracking(src.tracking),
     integrations: normalizeIntegrations(src.integrations),
     notifications: bool(src.notifications, DEFAULT_CONFIG.notifications),
-    autoStartConfigured: bool(src.autoStartConfigured, DEFAULT_CONFIG.autoStartConfigured)
+    autoStartConfigured: bool(src.autoStartConfigured, DEFAULT_CONFIG.autoStartConfigured),
+    roomOpen: bool(src.roomOpen, DEFAULT_CONFIG.roomOpen),
+    lastTreat: Math.floor(num(src.lastTreat, 0, 0, Number.MAX_SAFE_INTEGER))
   }
 }

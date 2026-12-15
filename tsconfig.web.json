@@ -45,6 +45,8 @@
     "src/game/shop.ts",
     "src/game/streak.ts",
     "src/game/mood.ts",
+    "src/game/furniture.ts",
+    "src/game/daylight.ts",
     "assets/**/*.json"
   ],
   "exclude": [

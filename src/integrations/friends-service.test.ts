@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FriendEntry, FriendsStatus } from '@shared/friends'
+import type { FriendEntry, FriendsStatus, ReceivedTreat } from '@shared/friends'
+import type { RoomLayout } from '@shared/room'
 import type { StatsPayload, StatsRow } from '../game/friends'
-import { type FriendsBackend, FriendsService, SYNC_EVERY_MS, friendlyError } from './friends-service'
+import { type FriendsBackend, FriendsService, SYNC_EVERY_MS, TREATS_EVERY_MS, friendlyError } from './friends-service'
 
 /** Faux serveur en mémoire. */
 function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
@@ -9,11 +10,38 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
   const pushes: StatsPayload[] = []
   let session: { id: string; email: string } | null = null
   let offline = false
+  let oldSchema = false
+  const rooms = new Map<string, RoomLayout>()
+  const treats: ReceivedTreat[] = []
   const links: Array<{ from: string; to: string; status: 'pending' | 'accepted' }> = []
   const check = (): void => {
     if (offline) throw new TypeError('fetch failed')
   }
+  const checkRooms = (): void => {
+    check()
+    if (oldSchema) throw { code: 'PGRST205', message: "Could not find the table 'public.rooms' in the schema cache" }
+  }
   const backend: FriendsBackend = {
+    async pushRoom(id, layout) {
+      checkRooms()
+      if (layout) rooms.set(id, layout)
+      else rooms.delete(id)
+    },
+    async openRooms() {
+      checkRooms()
+      return [...rooms.keys()]
+    },
+    async room(id) {
+      checkRooms()
+      return rooms.get(id) ?? null
+    },
+    async sendTreat() {
+      checkRooms()
+    },
+    async treats() {
+      checkRooms()
+      return [...treats].reverse()
+    },
     async currentUser() {
       check()
       return session
@@ -104,7 +132,10 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
     backend,
     accounts,
     pushes,
+    rooms,
+    treats,
     setOffline: (v: boolean) => (offline = v),
+    setOldSchema: (v: boolean) => (oldSchema = v),
     setSession: (s: typeof session) => (session = s),
     links,
     /** Simule une demande envoyée par un autre joueur. */
@@ -115,13 +146,17 @@ function fakeBackend(opts: { confirmEmail?: boolean } = {}) {
 function service(backend: FriendsBackend | null, seconds = { v: 600 }) {
   const statuses: FriendsStatus[] = []
   const requests: string[] = []
+  const mine: { room: RoomLayout | null; seen: number; announced: number[][] } = { room: null, seen: 0, announced: [] }
   const s = new FriendsService({
+    room: () => mine.room,
+    lastTreat: { get: () => mine.seen, set: (id) => (mine.seen = id) },
+    onTreats: (list) => mine.announced.push(list.map((t) => t.id)),
     backend,
     payload: () => ({ week_key: '2026-12-07', week_seconds: seconds.v, week_commits: 1, streak: 2, level: 3, stage: 1, cosmetics: [] }),
     onStatus: (st) => statuses.push(st),
     onFriendRequest: (name) => requests.push(name)
   })
-  return { s, statuses, seconds, requests }
+  return { s, statuses, seconds, requests, mine }
 }
 
 afterEach(() => vi.useRealTimers())
@@ -248,6 +283,60 @@ describe('FriendsService', () => {
     expect(await s.respond('bob', true)).toEqual({ ok: true })
     expect(await s.respond('carl', false)).toEqual({ ok: true })
     expect(s.status().incomingRequests).toBe(0)
+    s.stop()
+  })
+
+  const ROOM: RoomLayout = { wall: 'wall-teal', floor: 'floor-oak', items: [] }
+
+  it('pièce : envoyée seulement si elle est ouverte, mise à jour, puis effacée du serveur', async () => {
+    const f = fakeBackend()
+    const { s, mine } = service(f.backend)
+    await s.signUp('a@b.co', 'password1', 'alice')
+    expect(f.rooms.size).toBe(0)
+    expect(s.status().roomOpen).toBe(false)
+    mine.room = ROOM
+    expect(await s.syncRoom()).toEqual({ ok: true })
+    expect(f.rooms.get('id-1')).toEqual(ROOM)
+    const board = await s.leaderboard()
+    expect('entries' in board && board.entries[0]!.hasRoom).toBe(true)
+    expect(await s.visit('id-1')).toEqual({ layout: ROOM })
+    mine.room = null
+    await s.syncRoom()
+    expect(f.rooms.size).toBe(0)
+    expect(await s.visit('id-1')).toEqual({ error: 'This room is closed.' })
+    s.stop()
+  })
+
+  it('attentions : chacune annoncée une seule fois, même après un redémarrage', async () => {
+    vi.useFakeTimers()
+    const f = fakeBackend()
+    f.accounts.set('a@b.co', { id: 'me', password: 'password1', username: 'alice' })
+    f.setSession({ id: 'me', email: 'a@b.co' })
+    f.treats.push({ id: 7, username: 'bob', kind: 'coffee', at: 0 })
+    const { s, mine } = service(f.backend)
+    await s.start()
+    expect(mine.announced).toEqual([[7]]) // reçue pendant que l'app était fermée
+    await vi.advanceTimersByTimeAsync(TREATS_EVERY_MS)
+    f.treats.push({ id: 9, username: 'bob', kind: 'star', at: 0 })
+    await vi.advanceTimersByTimeAsync(TREATS_EVERY_MS)
+    expect(mine.announced).toEqual([[7], [9]])
+    expect(mine.seen).toBe(9)
+    s.stop()
+  })
+
+  it('serveur sans les tables des pièces : le classement marche, le reste dit quoi faire', async () => {
+    const f = fakeBackend()
+    f.setOldSchema(true)
+    const { s, mine } = service(f.backend)
+    await s.signUp('a@b.co', 'password1', 'alice')
+    expect(s.status()).toMatchObject({ roomsAvailable: false, error: null })
+    expect('entries' in (await s.leaderboard())).toBe(true)
+    mine.room = ROOM
+    expect(await s.syncRoom()).toEqual({ ok: false, error: expect.stringMatching(/003-rooms\.sql/) })
+    expect(await s.sendTreat('bob', 'star')).toMatchObject({ ok: false })
+    f.setOldSchema(false)
+    expect(await s.syncRoom()).toEqual({ ok: true })
+    expect(s.status().roomsAvailable).toBe(true)
     s.stop()
   })
 

@@ -1,5 +1,4 @@
 // Génère les décors pixel art des fenêtres (npm run gen:ui) :
-//  - assets/ui/room.png   : la chambre du pet (onglet Pet), 104×64 ;
 //  - assets/ui/closet.png : la cabine d'essayage (boutique), 72×56 ;
 //  - assets/ui/chest-closed.png, chest-open.png : le coffre (onglet Chests), 24×24 ;
 //  - assets/ui/rays-<rareté>.png : rayons de lumière de l'ouverture, 4 images de 48×48.
@@ -108,130 +107,6 @@ function floor(c: Canvas, top: number): void {
     if (y + 3 < c.h) c.rect(0, y + 3, c.w, 1, C.floorSeam)
     for (let x = (row % 2) * 13 + 5; x < c.w; x += 26) c.rect(x, y, 1, 3, C.floorSeam)
   }
-}
-
-function room(): Canvas {
-  const W = 104
-  const H = 64
-  const FLOOR = 46
-  const c = new Canvas(W, H)
-  // Mur : papier peint à rayures fines et petits losanges.
-  c.rect(0, 0, W, FLOOR, C.wall)
-  for (let x = 2; x < W; x += 8) c.rect(x, 0, 1, FLOOR, C.wallStripe)
-  for (let y = 5; y < FLOOR - 4; y += 8)
-    for (let x = 6; x < W; x += 8) {
-      c.px(x, y, C.wallDot)
-      c.px(x - 1, y + 1, C.wallDot)
-      c.px(x + 1, y + 1, C.wallDot)
-      c.px(x, y + 2, C.wallDot)
-    }
-  c.rect(0, 0, W, 2, C.wallShade)
-  // Plinthe puis parquet.
-  c.rect(0, FLOOR - 3, W, 3, C.board)
-  c.rect(0, FLOOR - 3, W, 1, C.boardLight)
-  floor(c, FLOOR)
-
-  // Fenêtre : nuit étoilée et lune, cadre en bois, rebord.
-  const wx = 8
-  const wy = 7
-  const ww = 30
-  const wh = 26
-  c.rect(wx - 1, wy - 1, ww + 2, wh + 2, C.ink)
-  c.rect(wx, wy, ww, wh, C.wood)
-  c.rect(wx + 2, wy + 2, ww - 4, wh - 4, C.sky1)
-  c.rect(wx + 2, wy + 2 + 8, ww - 4, 6, C.sky2)
-  c.rect(wx + 2, wy + 2 + 14, ww - 4, wh - 4 - 14, C.sky3)
-  // Tramage entre les bandes du ciel.
-  for (let x = wx + 2; x < wx + ww - 2; x += 2) {
-    c.px(x, wy + 9, C.sky2)
-    c.px(x + 1, wy + 15, C.sky3)
-  }
-  for (const [sx, sy] of [
-    [wx + 5, wy + 5],
-    [wx + 11, wy + 9],
-    [wx + 6, wy + 17],
-    [wx + 21, wy + 19],
-    [wx + 15, wy + 4],
-    [wx + 24, wy + 12]
-  ] as const)
-    c.px(sx, sy, C.star)
-  c.px(wx + 11, wy + 8, C.sky3)
-  c.px(wx + 11, wy + 10, C.sky3)
-  // Lune.
-  c.rect(wx + 20, wy + 4, 4, 5, C.moon)
-  c.rect(wx + 19, wy + 5, 1, 3, C.moon)
-  c.rect(wx + 22, wy + 4, 2, 3, C.sky1)
-  // Croisillon et rebord.
-  c.rect(wx + ww / 2 - 1, wy, 2, wh, C.wood)
-  c.rect(wx, wy + wh / 2 - 1, ww, 2, C.wood)
-  c.rect(wx - 3, wy + wh, ww + 6, 2, C.wood)
-  c.rect(wx - 3, wy + wh + 2, ww + 6, 1, C.woodDark)
-  c.rect(wx - 3, wy + wh + 3, ww + 6, 1, C.wallShade)
-  // Petit cactus sur le rebord.
-  const kx = wx + ww - 6
-  const ky = wy + wh
-  c.rect(kx, ky - 3, 4, 3, C.pot)
-  c.rect(kx, ky - 1, 4, 1, C.potDark)
-  c.rect(kx + 1, ky - 8, 2, 5, C.green)
-  c.rect(kx + 1, ky - 8, 1, 5, C.greenDark)
-  c.rect(kx + 3, ky - 6, 1, 2, C.green)
-  c.px(kx + 2, ky - 9, C.pink)
-
-  // Affiche "code" au mur : écran sombre et lignes colorées.
-  const px = 64
-  const py = 9
-  c.rect(px - 1, py - 1, 26, 20, C.ink)
-  c.rect(px, py, 24, 18, C.woodDark)
-  c.rect(px + 1, py + 1, 22, 16, C.screen)
-  const lines: Array<[number, number, RGB]> = [
-    [0, 6, C.pink],
-    [2, 9, C.blue],
-    [2, 5, C.green],
-    [4, 8, C.orange],
-    [2, 4, C.blue],
-    [0, 3, C.pink]
-  ]
-  lines.forEach(([indent, len, col], i) => {
-    c.rect(px + 3 + indent, py + 3 + i * 2, len, 1, col)
-    if (i === 3) c.rect(px + 3 + indent + len + 1, py + 3 + i * 2, 3, 1, C.yellow)
-  })
-  c.rect(px + 3, py + 15, 1, 1, C.star) // curseur
-
-  // Plante verte dans un pot, au sol à gauche.
-  const gx = 4
-  const gy = FLOOR + 6
-  c.rect(gx + 1, gy - 6, 8, 6, C.pot)
-  c.rect(gx, gy - 7, 10, 2, C.pot)
-  c.rect(gx + 1, gy - 1, 8, 1, C.potDark)
-  c.rect(gx, gy - 7, 10, 1, C.potDark)
-  // Tige puis feuilles accrochées de part et d'autre, de plus en plus petites vers le haut.
-  c.rect(gx + 4, gy - 19, 2, 12, C.greenDark)
-  for (const [dy, len, side] of [
-    [-10, 5, -1],
-    [-12, 5, 1],
-    [-15, 4, -1],
-    [-17, 4, 1],
-    [-20, 3, -1]
-  ] as const) {
-    const x0 = side < 0 ? gx + 4 - len : gx + 6
-    c.rect(x0, gy + dy, len, 2, C.leaf)
-    c.rect(x0, gy + dy + 1, len, 1, C.greenDark)
-    c.px(side < 0 ? x0 : x0 + len - 1, gy + dy - 1, C.leaf)
-  }
-  c.rect(gx + 4, gy - 21, 2, 2, C.leaf)
-
-  // Lampe sur pied, à droite.
-  const lx = 94
-  c.rect(lx + 2, 22, 1, FLOOR + 6 - 22, C.ink)
-  c.rect(lx - 1, FLOOR + 5, 7, 2, C.ink)
-  c.rect(lx - 2, 15, 9, 7, C.yellow)
-  c.rect(lx - 2, 21, 9, 1, C.goldDark)
-  c.rect(lx - 1, 14, 7, 1, C.yellow)
-  c.rect(lx - 2, 16, 1, 5, C.goldDark)
-
-  // Tapis rond sous le pet.
-  c.ellipse(52, 56, 25, 5.5, [C.rug1, C.rug2, C.rug3, C.rug2])
-  return c
 }
 
 function closet(): Canvas {
@@ -344,7 +219,6 @@ function rays(color: string): Canvas {
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'ui')
-room().save(join(root, 'room.png'))
 closet().save(join(root, 'closet.png'))
 chest(false).save(join(root, 'chest-closed.png'))
 chest(true).save(join(root, 'chest-open.png'))

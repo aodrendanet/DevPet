@@ -1,9 +1,10 @@
 // Contrat IPC entre main et renderer : noms de canaux + forme de l'API exposée par le preload.
 // Centraliser les noms ici évite les fautes de frappe silencieuses ('overlay:set-interactiv'…).
-import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard } from './friends'
+import type { FriendEntry, FriendsResult, FriendsStatus, Leaderboard, ReceivedTreat, TreatKind } from './friends'
 import type { DayStats, LiveStatus } from './activity'
 import type { ChestResult, GameView, PetAppearance, PetFx, SlotName } from './game'
 import type { PetMood, PetReaction } from './mood'
+import type { RoomLayout } from './room'
 import type { IntegrationSettings, PetSettings, Rect, TrackingSettings } from './types'
 
 export const IPC = {
@@ -79,6 +80,14 @@ export const APP_IPC = {
   openChest: 'app:open-chest',
   /** invoke : échanger des pièces contre de l'ambre. */
   tradeAmber: 'app:trade-amber',
+  /** invoke : enregistrer l'aménagement de la pièce (revalidé par le main). */
+  setRoom: 'app:set-room',
+  /** invoke : acheter un meuble, un papier peint ou un sol. */
+  buyFurniture: 'app:buy-furniture',
+  /** invoke : lancer (minutes) ou arrêter (null) le minuteur de concentration. */
+  setFocus: 'app:set-focus',
+  /** invoke : ouvrir la fenêtre des réglages. */
+  openSettings: 'app:open-settings',
   /** invoke : historique des N derniers jours (fenêtre de stats : semaine, récap). */
   getHistory: 'app:get-history',
   /** invoke : réglages divers (notifications). */
@@ -101,7 +110,15 @@ export const APP_IPC = {
   getFriendList: 'app:get-friend-list',
   addFriend: 'app:add-friend',
   respondFriend: 'app:respond-friend',
-  removeFriend: 'app:remove-friend'
+  removeFriend: 'app:remove-friend',
+  /** invoke : ouvrir ou refermer ma pièce aux amis. */
+  setRoomOpen: 'app:set-room-open',
+  visitRoom: 'app:visit-room',
+  sendTreat: 'app:send-treat',
+  /** invoke : attentions reçues par mon pet. */
+  getTreats: 'app:get-treats',
+  /** invoke : copier une zone de la fenêtre dans le presse-papiers (photo de la pièce). */
+  copyPhoto: 'app:copy-photo'
 } as const
 
 export type Slot = SlotName
@@ -133,6 +150,10 @@ export interface DevpetAppApi {
   equip(slot: Slot, itemId: string | null): Promise<GameView>
   openChest(): Promise<ChestResult>
   tradeAmber(): Promise<{ ok: boolean; reason?: string }>
+  setRoom(layout: RoomLayout): Promise<GameView>
+  buyFurniture(id: string): Promise<{ ok: boolean; reason?: string }>
+  setFocus(minutes: number | null): Promise<GameView>
+  openSettings(): Promise<void>
   /** Jours (clé "AAAA-MM-JJ") des `days` derniers jours de code, aujourd'hui compris. */
   getHistory(days: number): Promise<Record<string, DayStats>>
   setNotifications(enabled: boolean): Promise<AppSettings>
@@ -150,4 +171,10 @@ export interface DevpetAppApi {
   respondFriend(requesterId: string, accept: boolean): Promise<FriendsResult>
   /** Retirer un ami ou annuler une demande envoyée. */
   removeFriend(userId: string): Promise<FriendsResult>
+  setRoomOpen(open: boolean): Promise<FriendsResult>
+  visitRoom(userId: string): Promise<{ layout: RoomLayout } | { error: string }>
+  sendTreat(userId: string, kind: TreatKind): Promise<FriendsResult>
+  getTreats(): Promise<ReceivedTreat[]>
+  /** Zone en pixels CSS de la fenêtre. */
+  copyPhoto(rect: { x: number; y: number; width: number; height: number }): Promise<boolean>
 }

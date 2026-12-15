@@ -14,6 +14,6 @@
       "@assets/*": ["./assets/*"]
     }
   },
-  "include": ["src/**/*.test.ts", "src/pet/**/*.ts", "src/storage/**/*.ts", "src/shared/**/*.ts", "src/tracker/**/*.ts", "src/game/**/*.ts", "src/integrations/**/*.ts", "src/renderer/ui/icons.ts"],
+  "include": ["src/**/*.test.ts", "src/pet/**/*.ts", "src/storage/**/*.ts", "src/shared/**/*.ts", "src/tracker/**/*.ts", "src/game/**/*.ts", "src/integrations/**/*.ts", "src/renderer/ui/icons.ts", "src/main/focus-timer.ts"],
   "exclude": []
 }

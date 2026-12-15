@@ -23,6 +23,10 @@ que lui-même et ses amis acceptés.
 [`migrations/002-more-cosmetics.sql`](migrations/002-more-cosmetics.sql) (même manip) : tes amis
 verront jusqu'à 5 objets sur ton pet (skin, dos…) au lieu de 3. Sans elle, tout marche quand même.
 
+**Tu as installé le schéma avant les visites de pièces ?** Lance aussi
+[`migrations/003-rooms.sql`](migrations/003-rooms.sql) (même manip) : il ajoute les pièces ouvertes
+aux amis et les petites attentions. Sans lui, le classement marche quand même.
+
 ## 3. Inscription sans email de confirmation (recommandé)
 
 Par défaut, Supabase envoie un email de confirmation à chaque inscription, et son service
@@ -50,7 +54,9 @@ changent que par demande puis acceptation).
 
 Par joueur : pseudo, email + mot de passe (gérés par Supabase Auth, mot de passe haché), ses
 amitiés et demandes d'ami, et pour la semaine en cours : temps de code, commits, série, niveau,
-stade du pet, cosmétiques. Seuls les amis acceptés voient ces chiffres.
+stade du pet, cosmétiques. S'il a ouvert sa pièce : son aménagement (refermer l'efface). Les
+attentions offertes ou reçues (qui, quoi, quand) sont effacées après 30 jours, au fil des nouvelles. Seuls les amis
+acceptés voient tout ça.
 Rien d'autre (ni apps, ni langages, ni dossiers, ni frappes). Chaque joueur peut supprimer son
 compte et ses données depuis **Settings → Friends → Delete account**.
 

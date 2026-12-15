@@ -1,6 +1,7 @@
 // Adaptateur Supabase pour le classement entre amis (voir supabase/schema.sql et
 // integrations/friends-service.ts). Mince exprès : toute la logique est dans FriendsService.
 import { type SupportedStorage, createClient } from '@supabase/supabase-js'
+import { isTreat } from '@shared/friends'
 import type { FriendsBackend } from '../integrations/friends-service'
 import type { StatsRow } from '../game/friends'
 
@@ -97,6 +98,33 @@ export function supabaseBackend(url: string, key: string, storage: SupportedStor
     async removeFriend(userId) {
       const { error } = await sb.rpc('remove_friend', { friend_id: userId })
       if (error) throw error
+    },
+    async pushRoom(userId, layout) {
+      const { error } = layout
+        ? await sb.from('rooms').upsert({ user_id: userId, layout })
+        : await sb.from('rooms').delete().eq('user_id', userId)
+      if (error) throw error
+    },
+    async openRooms() {
+      const { data, error } = await sb.from('rooms').select('user_id').limit(500)
+      if (error) throw error
+      return (data as Array<{ user_id: string }>).map((r) => r.user_id)
+    },
+    async room(userId) {
+      const { data, error } = await sb.from('rooms').select('layout').eq('user_id', userId).maybeSingle()
+      if (error) throw error
+      return (data as { layout: unknown } | null)?.layout ?? null
+    },
+    async sendTreat(userId, kind) {
+      const { error } = await sb.rpc('send_treat', { friend_id: userId, treat_kind: kind })
+      if (error) throw error
+    },
+    async treats() {
+      const { data, error } = await sb.rpc('list_treats')
+      if (error) throw error
+      return (data as Array<{ id: number; username: string; kind: string; at: string }>).flatMap((t) =>
+        isTreat(t.kind) ? [{ id: Number(t.id), username: t.username, kind: t.kind, at: Date.parse(t.at) || 0 }] : []
+      )
     }
   }
 }

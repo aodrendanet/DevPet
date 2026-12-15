@@ -5,8 +5,9 @@ import type { ChestResult, GameView, PetAppearance, PetFx } from '@shared/game'
 import type { Slot } from '@shared/ipc'
 import type { PetReaction } from '@shared/mood'
 import { formatDuration } from '@shared/format'
-import { Game, type GameEvent, type GameState } from '@game/game'
+import { FOCUS_OPTIONS, Game, type GameEvent, type GameState } from '@game/game'
 import { SLOTS } from '@game/shop'
+import { FocusTimer } from './focus-timer'
 import type { Tracker } from '@tracker/tracker'
 
 export interface GameOutput {
@@ -39,18 +40,28 @@ export class GameController {
   private viewDirty = true
   private pendingCoins = 0
   private lastCoinFx = 0
+  /** Secondes de code validées depuis le lancement (mesure des sessions de concentration). */
+  private codedSeconds = 0
+  private readonly focus = new FocusTimer(
+    () => this.codedSeconds,
+    (minutes, focused) => this.focusEnded(minutes, focused)
+  )
 
   constructor(
     tracker: Tracker,
     state: GameState,
-    private readonly out: GameOutput
+    private readonly out: GameOutput,
+    /** Un dossier de projet est-il suivi ? (quêtes de sauvegardes, lignes, commits) */
+    private readonly hasProject: () => boolean
   ) {
     this.game = new Game(state, tracker.data.days)
     const status = tracker.status()
     this.dayKey = status.dayKey
-    this.handle(this.game.update(this.dayKey, Date.now()))
+    this.handle(this.game.update(this.dayKey, Date.now(), hasProject()))
 
     tracker.onCredit((c) => {
+      // Le temps compte pour la concentration même quand le plafond horaire de points est atteint.
+      if (c.source === 'time') this.codedSeconds += c.amount
       if (c.points <= 0) return
       this.handle(this.game.credit(c.points))
       this.viewDirty = true
@@ -70,7 +81,8 @@ export class GameController {
   }
 
   view(): GameView {
-    return this.game.view(this.dayKey)
+    const view = this.game.view(this.dayKey)
+    return { ...view, focus: { ...view.focus, running: this.focus.running } }
   }
 
   buy(id: string): { ok: boolean; reason?: string } {
@@ -97,6 +109,39 @@ export class GameController {
     return result
   }
 
+  buyFurniture(id: string): { ok: boolean; reason?: string } {
+    const result = this.game.buyFurniture(id)
+    if (result.ok) this.changed(false)
+    return result
+  }
+
+  setRoom(layout: unknown): GameView {
+    this.game.setRoom(layout)
+    this.changed(false)
+    return this.view()
+  }
+
+  /** Lance une session de concentration de `minutes`, ou arrête celle en cours (null). */
+  setFocus(minutes: number | null): GameView {
+    if (minutes === null) this.focus.stop()
+    else if (FOCUS_OPTIONS.some((o) => o.minutes === minutes)) this.focus.start(minutes)
+    const view = this.view()
+    this.out.view(view)
+    return view
+  }
+
+  private focusEnded(minutes: number, focused: boolean): void {
+    if (focused) {
+      const reward = this.game.completeFocus(minutes)
+      this.out.react('happy')
+      this.out.fx({ kind: 'quest', reward })
+      this.out.notify('Focus session complete', `${minutes} minutes of real work. +${reward} coins. Time for a break!`)
+    } else {
+      this.out.notify('Focus session over', 'You coded less than half of the time, so no reward for this one.')
+    }
+    this.changed(false)
+  }
+
   equip(slot: string, id: string | null): GameView {
     if ((SLOTS as readonly string[]).includes(slot) && this.game.equip(slot as Slot, id)) this.changed(true)
     return this.view()
@@ -108,7 +153,7 @@ export class GameController {
     this.dayKey = s.dayKey
     if (newDay || now - this.lastUpdate >= UPDATE_EVERY_MS) {
       this.lastUpdate = now
-      this.handle(this.game.update(s.dayKey, now))
+      this.handle(this.game.update(s.dayKey, now, this.hasProject()))
       this.viewDirty = true
     }
     // Vue poussée au plus une fois par seconde, et seulement si quelque chose a bougé.
@@ -157,6 +202,14 @@ export class GameController {
           this.out.notify(
             `${e.streak}-day streak`,
             `Today counts! +${e.coins} coins, +${e.amber} amber. (${formatDuration(15 * 60)} of coding keeps the streak alive.)`
+          )
+          break
+        case 'quest':
+          this.out.react('happy')
+          this.out.fx({ kind: 'quest', reward: e.reward })
+          this.out.notify(
+            e.last ? 'All daily quests done!' : 'Quest done',
+            `${e.name}. +${e.reward} coins.`
           )
           break
       }

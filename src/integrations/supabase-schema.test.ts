@@ -224,6 +224,61 @@ describe('amis', () => {
   })
 })
 
+describe('pièces et attentions', () => {
+  const rpc = <T = unknown>(user: string | null, sql: string, params: unknown[] = []): Promise<T[]> =>
+    as(user, async () => (await db.query<T>(sql, params)).rows)
+  const ROOM = { wall: 'wall-teal', floor: 'floor-oak', items: [{ id: 'plant', x: 1, y: 2 }] }
+  const saveRoom = (user: string, owner: string, layout: unknown): Promise<unknown> =>
+    rpc(user, `insert into public.rooms (user_id, layout) values ($1, $2) on conflict (user_id) do update set layout = excluded.layout`, [owner, layout])
+  const visible = (user: string): Promise<string[]> =>
+    rpc<{ user_id: string }>(user, `select user_id from public.rooms order by user_id`).then((r) => r.map((x) => x.user_id))
+  const give = (from: string, to: string, kind = 'coffee'): Promise<unknown> => rpc(from, `select public.send_treat($1, $2)`, [to, kind])
+
+  beforeEach(async () => {
+    await signUp(ALICE, 'alice')
+    await signUp(BOB, 'bob')
+    await signUp(CARL, 'carl')
+    await rpc(ALICE, `select public.send_friend_request('bob')`)
+    await rpc(BOB, `select public.respond_friend_request($1, true)`, [ALICE])
+  })
+
+  it('la migration 003 est exactement la fin de schema.sql', () => {
+    const migration = readFileSync(resolve(import.meta.dirname, '../../supabase/migrations/003-rooms.sql'), 'utf8')
+    expect(SCHEMA.replaceAll('\r\n', '\n').endsWith(migration.replaceAll('\r\n', '\n'))).toBe(true)
+  })
+
+  it('une pièce se voit entre amis acceptés seulement, et ne se modifie que par son propriétaire', async () => {
+    await saveRoom(ALICE, ALICE, ROOM)
+    expect(await visible(BOB)).toEqual([ALICE])
+    expect(await visible(CARL)).toEqual([])
+    await expect(rpc(null, `select * from public.rooms`)).rejects.toThrow(/permission denied/)
+    await expect(saveRoom(BOB, CARL, ROOM)).rejects.toThrow(/row-level security/)
+    await rpc(BOB, `update public.rooms set layout = '{}'`)
+    await rpc(BOB, `delete from public.rooms`)
+    expect((await db.query(`select layout from public.rooms`)).rows).toEqual([{ layout: ROOM }])
+    await rpc(ALICE, `delete from public.rooms where user_id = $1`, [ALICE])
+    expect(await visible(BOB)).toEqual([])
+  })
+
+  it('refuse un plan énorme ou qui n’est pas un objet', async () => {
+    await expect(saveRoom(ALICE, ALICE, JSON.stringify([1, 2]))).rejects.toThrow()
+    await expect(saveRoom(ALICE, ALICE, { wall: 'x'.repeat(9000) })).rejects.toThrow()
+  })
+
+  it('attentions : entre amis, types fixes, 5 par heure, lues par le destinataire seul', async () => {
+    await give(ALICE, BOB)
+    const inbox = (user: string) => rpc<{ username: string; kind: string }>(user, `select username, kind from public.list_treats()`)
+    expect(await inbox(BOB)).toEqual([{ username: 'alice', kind: 'coffee' }])
+    expect(await inbox(ALICE)).toEqual([])
+    await expect(give(ALICE, CARL)).rejects.toThrow(/not friends/)
+    await expect(give(ALICE, BOB, 'insult')).rejects.toThrow()
+    for (let i = 0; i < 4; i++) await give(ALICE, BOB, 'star')
+    await expect(give(ALICE, BOB)).rejects.toThrow(/This pet is full/)
+    await expect(rpc(BOB, `select * from public.treats`)).rejects.toThrow(/permission denied/)
+    await expect(rpc(null, `select * from public.list_treats()`)).rejects.toThrow(/permission denied/)
+  })
+})
+
 describe('compte', () => {
   it('delete_my_account efface le compte et ses données, et seulement le sien', async () => {
     await signUp(ALICE, 'alice')

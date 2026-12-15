@@ -1,6 +1,9 @@
 // Vue de la partie envoyée aux fenêtres (stats). Calculée par game/game.ts côté main : la
 // fenêtre affiche, elle ne calcule jamais les gains.
 
+import type { TreatKind } from './friends'
+import type { RoomView } from './room'
+
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
 export type SlotName = 'skin' | 'back' | 'head' | 'face' | 'neck' | 'aura' | 'trail'
 
@@ -20,6 +23,9 @@ export interface GameView {
   totalSeconds: number
   streak: { current: number; best: number; freezes: number; frozenDays: string[] }
   shop: ShopItemView[]
+  room: RoomView
+  quests: QuestView[]
+  focus: FocusView
   achievements: AchievementView[]
 }
 
@@ -69,6 +75,25 @@ export interface ChestView {
   earn: { dailyGoal: number; streakMilestone: number; streakEvery: number; levelUp: number; achievement: [number, number] }
 }
 
+export interface QuestView {
+  id: string
+  name: string
+  value: number
+  goal: number
+  unit: 'seconds' | 'count'
+  reward: number
+  done: boolean
+}
+
+/** Minuteur de concentration. */
+export interface FocusView {
+  running: { minutes: number; endsAt: number } | null
+  /** Sessions réussies depuis le début. */
+  done: number
+  /** Durées proposées (minutes) et pièces gagnées à la fin. */
+  options: Array<{ minutes: number; reward: number }>
+}
+
 export type ChestResult =
   | { ok: true; itemId: string; rarity: Rarity; duplicate: boolean; refund: number }
   | { ok: false; reason: string }
@@ -91,3 +116,5 @@ export type PetFx =
   | { kind: 'purchase' }
   | { kind: 'chest'; rarity: Rarity }
   | { kind: 'streak'; days: number }
+  | { kind: 'quest'; reward: number }
+  | { kind: 'treat'; treat: TreatKind }

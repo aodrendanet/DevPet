@@ -150,17 +150,42 @@ décident jamais des gains. La partie est enregistrée dans `game.json`, à côt
   (or, holo). Auras et traînées sont dessinées par le code (`src/pet/ambient.ts`) sur un calque
   derrière le pet : l'aura n'est redessinée que quand le pet l'est déjà, la traînée n'existe que
   pendant la marche. Coût mesuré : rien de visible face au pet seul.
-- **Succès** (18) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
+- **Succès** (23) : premières 10 min, premier commit, code entre minuit et 4 h, code entre 5 et 7 h, 3 h d'affilée,
   polyglotte, 1000 sauvegardes, 10 000 lignes, 100 commits, séries de 7 et 30 jours,
-  10, 50 et 100 h, niveaux 10 et 25, 5 et 15 cosmétiques. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+  10, 50 et 100 h, niveaux 10 et 25, 5 et 15 cosmétiques, 12 meubles posés, pièce au confort maximal, 10 et 100 quêtes,
+  10 sessions de concentration. Chacun paie une fois, avec une notification Windows (désactivable dans Settings).
+- **Quêtes du jour** : trois petits objectifs tirés de la date (30 à 70 pièces chacun), dans
+  l'onglet Today. Celles sur les sauvegardes, les lignes et les commits ne sortent que si un
+  dossier de projet est suivi.
+- **Minuteur de concentration** : 15, 25 ou 50 min (15, 30 ou 70 pièces). Une notification prévient
+  à la fin ; la récompense demande d'avoir codé au moins la moitié du temps.
 - **Effets de récompense** au-dessus du pet (pixel art, dans sa fenêtre) : pièces qui jaillissent
   avec « +N » en codant, « LEVEL UP! » et confettis, onde d'évolution, succès, achat, coffre, série. Ils ne
   tournent que pendant l'effet (1 à 2 s) : au repos, aucun travail.
 
-Fenêtre **Stats** (tray) : onglets Today (anneau de l'objectif du jour), Week (récap comparé à
-la semaine précédente, par app et par langage), Pet (évolutions, série, tenue), Shop,
+Fenêtre **Stats** (tray) : onglets Today (objectif du jour, quêtes, minuteur), Home (la pièce du pet, évolutions, série, tenue), Week (récap comparé à
+la semaine précédente, par app et par langage), Shop,
 Achievements, Friends. Pièces qui défilent, barres animées, confettis et toasts quand on monte
 de niveau, débloque un succès ou achète un objet.
+
+## La pièce du pet
+
+L'onglet **Home** montre la chambre du pet, qui vit toute seule : il s'y promène, s'assoit, tape
+devant l'ordinateur quand tu codes, dort dans son plus beau lit la nuit. Clique sur lui pour une
+caresse, sur une lampe, un écran ou la radio pour l'allumer ou l'éteindre. **Photo** copie une
+image de la pièce dans le presse-papiers.
+
+- **Jour et nuit** : le ciel suit la vraie heure et la saison (nuit tôt en décembre, tard en
+  juin), le soleil et la lune traversent la fenêtre, les lampes s'allument le soir. La météo
+  change toutes les 6 h (décorative, tirée de la date : rien n'est demandé à Internet).
+- **Decorate** : 47 meubles, 8 papiers peints et 6 sols. On essaie un objet dans la pièce avant de
+  l'acheter en pièces. Glisser pour déplacer, flèches pour ajuster, F pour retourner, Suppr pour
+  ranger, Ctrl+Z pour annuler. Un petit objet se pose sur le meuble du dessous et le suit.
+- **Confort** : plus les meubles sont variés, plus la pièce gagne de cœurs (5 au plus). C'est pour
+  le plaisir (et un succès) : les gains de pièces n'en dépendent pas.
+
+Règles pures et testées dans `src/game/furniture.ts` et `daylight.ts`, dessin dans
+`src/renderer/stats/room/`. La pièce n'est dessinée (12 images/s) que si la fenêtre est visible.
 
 ## Overlay OBS (stream)
 
@@ -181,7 +206,21 @@ amis **par pseudo** ; l'autre **accepte ou refuse** la demande (notification Win
 sur l'onglet). Le classement de la semaine (lundi → dimanche, trié par temps de code puis
 commits) ne montre que **toi et tes amis acceptés**, avec le pet de chacun. On peut annuler une
 demande envoyée ou retirer un ami. Opt-in : sans compte, rien n'est envoyé. Avec un compte, seuls partent les totaux de la semaine (temps de code,
-commits), la série, le niveau et l'apparence du pet — toutes les 15 min s'ils ont changé.
+commits), la série, le niveau et l'apparence du pet, plus l'aménagement de ta pièce si tu l'as ouverte — toutes les 15 min s'ils ont changé.
+
+Entre amis, il y a aussi :
+
+- **Visites** : « Open room » ouvre ta pièce à tes amis (fermée par défaut). Ils la voient meublée,
+  avec ton pet, et le leur vient avec eux. La refermer l'efface du serveur.
+- **Petites attentions** : en visite, on laisse un café, un cookie, une fleur, une étoile ou un
+  cœur. Le pet de l'ami saute de joie sur son bureau, avec une notification. Liste fixe, aucun
+  texte libre, 5 par heure et par ami au plus.
+- **Invités** : le pet d'un ami passe dans ta pièce (un différent toutes les 20 min).
+- **Objectif d'équipe** : 5 h par joueur et par semaine, à atteindre ensemble.
+
+Les visites et les attentions demandent
+[`supabase/migrations/003-rooms.sql`](supabase/migrations/003-rooms.sql) sur le serveur ; sans lui,
+le reste marche normalement.
 
 Serveur : un projet **Supabase gratuit** à toi, branché au build. Mise en place (une fois,
 ~5 min) : [supabase/README.md](supabase/README.md). Session de connexion enregistrée chiffrée
@@ -231,7 +270,7 @@ changent à chaque évolution (⚠ écrase le PNG et le JSON).
 **Interface** : les fenêtres Stats et Settings suivent le style pixel art du pet. Les icônes sont
 dessinées à la main sur des grilles 9×9 dans `src/renderer/ui/icons.ts` (une lettre = une
 couleur). Les décors de l'onglet Pet et de la cabine d'essayage sont générés par
-`npm run gen:ui` (`assets/ui/room.png`, `closet.png`). Titres et chiffres sont en Jersey 10,
+`npm run gen:ui` (`assets/ui/closet.png`, coffres) et `npm run gen:furniture` (`assets/furniture/`, `assets/room/`). Titres et chiffres sont en Jersey 10,
 une police libre (SIL OFL 1.1, licence dans `src/renderer/ui/fonts/`).
 
 **Évolutions et cosmétiques** : des PNG facultatifs **sur exactement la même grille** que la

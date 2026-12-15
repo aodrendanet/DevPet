@@ -91,10 +91,16 @@ export interface StatsRow extends StatsPayload {
 }
 
 /** Classe la semaine : temps de code, puis commits, puis pseudo. Les semaines passées comptent 0. */
-export function rankLeaderboard(rows: readonly StatsRow[], weekKey: string, myId: string | null): Leaderboard {
+export function rankLeaderboard(
+  rows: readonly StatsRow[],
+  weekKey: string,
+  myId: string | null,
+  openRooms: readonly string[] = []
+): Leaderboard {
   const entries = rows.map((r): Omit<LeaderboardEntry, 'rank'> => {
     const current = r.week_key === weekKey
     return {
+      userId: r.user_id,
       username: r.username,
       isMe: r.user_id === myId,
       weekSeconds: current ? r.week_seconds : 0,
@@ -103,6 +109,7 @@ export function rankLeaderboard(rows: readonly StatsRow[], weekKey: string, myId
       level: r.level,
       stage: r.stage,
       cosmetics: r.cosmetics ?? [],
+      hasRoom: openRooms.includes(r.user_id),
       updatedAt: Date.parse(r.updated_at) || 0
     }
   })

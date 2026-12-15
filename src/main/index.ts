@@ -1,7 +1,8 @@
 // Point d'entrée du process main : démarrage, état de l'app, cycle de vie.
-import { BrowserWindow, Notification, app, dialog, ipcMain, powerMonitor } from 'electron'
+import { BrowserWindow, ClipboardItem, Notification, app, clipboard, dialog, ipcMain, powerMonitor } from 'electron'
 import { join } from 'node:path'
 import type { LiveStatus } from '@shared/activity'
+import type { TreatKind } from '@shared/friends'
 import { formatDuration } from '@shared/format'
 import { APP_IPC, type AppSettings, IPC, type OverlayInitialState } from '@shared/ipc'
 import { type AppConfig, normalizeConfig, normalizeIntegrations, normalizeTracking } from '@storage/config'
@@ -112,7 +113,7 @@ async function bootstrap(): Promise<void> {
       if (config.notifications && Notification.isSupported()) new Notification({ title, body, silent: true }).show()
     },
     view: (v) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.game, v)
-  })
+  }, () => config.tracking.folders.length > 0)
 
   // ─── Serveur local (build raté → panique ; overlay OBS) ─────────────────────────
   const obs = obsSource({
@@ -209,6 +210,24 @@ async function bootstrap(): Promise<void> {
       const n = new Notification({ title: 'New friend request', body: `${username} wants to be your friend on Devpet.`, silent: true })
       n.on('click', () => openStatsWindow('Friends'))
       n.show()
+    },
+    room: () => (config.roomOpen ? game.view().room.layout : null),
+    setRoomOpen: (roomOpen) => updateConfig({ roomOpen }),
+    lastTreat: { get: () => config.lastTreat, set: (lastTreat) => updateConfig({ lastTreat }) },
+    onTreats: (treats) => {
+      const [latest] = treats
+      if (!latest) return
+      mood.react('happy')
+      overlay?.send(IPC.fx, { kind: 'treat', treat: latest.kind })
+      if (!config.notifications || !Notification.isSupported()) return
+      const others = treats.length - 1
+      const n = new Notification({
+        title: 'Your pet had a visitor',
+        body: `${latest.username} ${TREAT_TEXT[latest.kind]}.${others ? ` And ${others} more.` : ''}`,
+        silent: true
+      })
+      n.on('click', () => openStatsWindow('Home'))
+      n.show()
     }
   })
 
@@ -216,6 +235,27 @@ async function bootstrap(): Promise<void> {
   ipcMain.handle(APP_IPC.buy, (_e, id: unknown) => (typeof id === 'string' ? game.buy(id) : { ok: false }))
   ipcMain.handle(APP_IPC.openChest, () => game.openChest())
   ipcMain.handle(APP_IPC.tradeAmber, () => game.tradeAmber())
+  // Pièce ouverte aux amis : envoyée quelques secondes après la dernière retouche.
+  let roomTimer: ReturnType<typeof setTimeout> | undefined
+  ipcMain.handle(APP_IPC.setRoom, (_e, layout: unknown) => {
+    const view = game.setRoom(layout)
+    clearTimeout(roomTimer)
+    if (config.roomOpen) roomTimer = setTimeout(() => void friends.syncRoom(), 5_000)
+    return view
+  })
+  ipcMain.handle(APP_IPC.copyPhoto, async (e, raw: unknown) => {
+    const r = raw as Record<string, unknown>
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((k) => Math.round(Number(r?.[k])))
+    if (![x, y, width, height].every(Number.isFinite) || width! < 1 || height! < 1) return false
+    const image = await e.sender.capturePage({ x: x!, y: y!, width: width!, height: height! })
+    if (image.isEmpty()) return false
+    const png = new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' })
+    await clipboard.write([new ClipboardItem({ 'image/png': png })])
+    return true
+  })
+  ipcMain.handle(APP_IPC.buyFurniture, (_e, id: unknown) => game.buyFurniture(String(id)))
+  ipcMain.handle(APP_IPC.setFocus, (_e, minutes: unknown) => game.setFocus(typeof minutes === 'number' ? minutes : null))
+  ipcMain.handle(APP_IPC.openSettings, () => openSettingsWindow())
   ipcMain.handle(APP_IPC.equip, (_e, slot: unknown, id: unknown) =>
     game.equip(String(slot), typeof id === 'string' ? id : null)
   )
@@ -282,6 +322,14 @@ async function bootstrap(): Promise<void> {
     gameStore.flushSync()
     configStore.flushSync()
   })
+}
+
+const TREAT_TEXT: Record<TreatKind, string> = {
+  heart: 'sent your pet some love',
+  coffee: 'brought your pet a coffee',
+  cookie: 'left a cookie for your pet',
+  flower: 'gave your pet a flower',
+  star: 'gave your pet a star'
 }
 
 function tooltipFor(s: LiveStatus): string {

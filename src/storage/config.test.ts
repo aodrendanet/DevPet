@@ -18,7 +18,9 @@ describe('normalizeConfig', () => {
       tracking: DEFAULT_CONFIG.tracking,
       integrations: DEFAULT_CONFIG.integrations,
       notifications: true,
-      autoStartConfigured: false
+      autoStartConfigured: false,
+      roomOpen: false, // rien n'est partagé sans le demander
+      lastTreat: 0
     })
   })
 

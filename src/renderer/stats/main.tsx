@@ -8,9 +8,10 @@ import { useFriends, useLiveStatus } from '../ui/hooks'
 import '../ui/styles.css'
 import { Bars } from './Bars'
 import { FriendsTab } from './FriendsTab'
-import { ACHIEVEMENT_ICON, AchievementsTab, PetTab, Pips, ShopTab } from './GameTabs'
+import { ACHIEVEMENT_ICON, AchievementsTab, HomeTab, Pips, ShopTab } from './GameTabs'
 import { Amber, Coins, equippedIds } from './bits'
 import { PetPreview } from './PetPreview'
+import { Focus, ProjectHint, Quests } from './TodayExtras'
 import { confetti, toast } from '../ui/celebrate'
 import { Toaster } from '../ui/Toaster'
 import { Icon } from '../ui/Icon'
@@ -27,12 +28,12 @@ const STATE_LABEL: Record<LiveStatus['state'], string> = {
 /** La journée de code commence à 4 h : on affiche les heures dans cet ordre. */
 const HOUR_ORDER = Array.from({ length: 24 }, (_, i) => (i + 4) % 24)
 
-const TABS = ['Today', 'Week', 'Pet', 'Shop', 'Achievements', 'Friends'] as const
+const TABS = ['Today', 'Home', 'Week', 'Shop', 'Achievements', 'Friends'] as const
 type Tab = (typeof TABS)[number]
 const TAB_ICON: Record<Tab, IconName> = {
   Today: 'clock',
   Week: 'calendar',
-  Pet: 'bug',
+  Home: 'home',
   Shop: 'bag',
   Achievements: 'trophy',
   Friends: 'friends'
@@ -79,6 +80,13 @@ function useCelebrations(game: GameView | null): void {
     } else if (game.level.level > before.level.level) {
       confetti(undefined, 100)
       toast({ icon: 'level-up', title: `Level ${game.level.level}`, body: 'Keep coding, your pet is getting stronger.', kind: 'success' })
+    }
+    for (const q of game.quests)
+      if (q.done && before.quests.some((x) => x.id === q.id && !x.done))
+        toast({ icon: 'quest', title: 'Quest done', body: `${q.name}. You won ${q.reward} coins.`, kind: 'success' })
+    if (game.focus.done > before.focus.done) {
+      confetti(undefined, 90)
+      toast({ icon: 'target', title: 'Focus session complete', body: 'Nice work. Take a short break.', kind: 'gold' }, 6000)
     }
     for (const a of game.achievements) {
       const old = before.achievements.find((x) => x.id === a.id)
@@ -155,12 +163,12 @@ function StatsApp(): React.JSX.Element {
       </nav>
       {status.error && <div className="error-banner">{status.error}</div>}
       <div key={tab} className="tab-body">
-        {tab === 'Today' && <Today status={status} appName={appName} />}
+        {tab === 'Today' && <Today status={status} game={game} appName={appName} />}
         {tab === 'Week' && <Week todayKey={status.dayKey} today={status.today} appName={appName} />}
-        {tab === 'Pet' && <PetTab game={game} openShop={() => setTab('Shop')} />}
+        {tab === 'Home' && <HomeTab game={game} coding={status.state === 'coding'} openShop={() => setTab('Shop')} />}
         {tab === 'Shop' && <ShopTab game={game} />}
         {tab === 'Achievements' && <AchievementsTab game={game} />}
-        {tab === 'Friends' && <FriendsTab />}
+        {tab === 'Friends' && <FriendsTab game={game} />}
       </div>
       <Toaster />
     </>
@@ -170,7 +178,11 @@ function StatsApp(): React.JSX.Element {
 /** Objectif du jour pour la série : 15 min. */
 const STREAK_DAY_SECONDS = 15 * 60
 
-function Today({ status, appName }: { status: LiveStatus; appName: (id: string) => string }): React.JSX.Element {
+function Today({ status, game, appName }: {
+  status: LiveStatus
+  game: GameView
+  appName: (id: string) => string
+}): React.JSX.Element {
   const d = status.today
   const maxHour = Math.max(...d.byHour, 1)
   const secured = d.activeSeconds >= STREAK_DAY_SECONDS
@@ -208,6 +220,12 @@ function Today({ status, appName }: { status: LiveStatus; appName: (id: string) 
           </p>
         </div>
       </section>
+
+      <ProjectHint />
+      <div className="grid-2">
+        <Quests game={game} />
+        <Focus game={game} />
+      </div>
 
       <div className="stats-grid">
         <Stat icon="sparkle" label="Progress points" value={Math.floor(d.points)} />

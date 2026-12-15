@@ -4,11 +4,12 @@
 // Sources de gains :
 //   - chaque point de progrès (tracker, déjà plafonné par heure) = 1 pièce + 1 XP ;
 //   - bonus de série quand la journée compte (15 min) : 10 × série (max 7 jours) ;
-//   - pièces de chaque succès débloqué.
+//   - quêtes du jour, sessions de concentration, succès.
 // L'ambre (coffres) se gagne aux ÉTAPES : objectif du jour, série de 7 jours, niveau, succès.
 import type { DayStats } from '@shared/activity'
 import type { ChestResult, GameView } from '@shared/game'
-import { ACHIEVEMENTS, newlyUnlocked, totalsOf } from './achievements'
+import type { RoomLayout } from '@shared/room'
+import { ACHIEVEMENTS, type GameTotals, newlyUnlocked, totalsOf } from './achievements'
 import {
   AMBER,
   CHEST,
@@ -22,6 +23,17 @@ import {
   tradeCoins,
   tradesLeft
 } from './chests'
+import {
+  FURNITURE,
+  MAX_COPIES,
+  SURFACES,
+  cozyLevel,
+  furnitureById,
+  normalizeLayout,
+  starterLayout,
+  surfaceById
+} from './furniture'
+import { QUESTS, type QuestState, newQuestState, settleQuests } from './quests'
 import { STAGES, type Stage, levelFor, stageFor } from './progression'
 import { CATALOG, SLOTS, type Slot, type Wallet, buy, equip, equippedEffects, equippedLayers } from './shop'
 import { type StreakState, claimDailyBonus, currentStreak, newStreak, settle } from './streak'
@@ -44,6 +56,10 @@ export interface GameState {
   amber: number
   chests: ChestState
   trades: TradeState
+  room: { layout: RoomLayout; furniture: Record<string, number>; surfaces: string[] }
+  quests: QuestState
+  /** Sessions de concentration réussies. */
+  focusDone: number
 }
 
 export type GameEvent =
@@ -51,6 +67,8 @@ export type GameEvent =
   | { type: 'evolved'; stage: Stage }
   | { type: 'achievement'; name: string; description: string; reward: number; amber: number }
   | { type: 'streak-bonus'; coins: number; streak: number; amber: number }
+  /** `last` : c'était la dernière des trois quêtes du jour. */
+  | { type: 'quest'; name: string; reward: number; last: boolean }
 
 export const newGame = (todayKey: string): GameState => ({
   version: 1,
@@ -64,8 +82,27 @@ export const newGame = (todayKey: string): GameState => ({
   stage: 1,
   amber: AMBER.starter,
   chests: newChestState(),
-  trades: newTradeState()
+  trades: newTradeState(),
+  room: newRoom(),
+  quests: newQuestState(),
+  focusDone: 0
 })
+
+/** Pièce de départ : les meubles et surfaces gratuits, déjà installés. */
+function newRoom(): GameState['room'] {
+  return {
+    layout: starterLayout(),
+    furniture: Object.fromEntries(FURNITURE.filter((f) => f.price === 0).map((f) => [f.id, 1])),
+    surfaces: SURFACES.filter((s) => s.price === 0).map((s) => s.id)
+  }
+}
+
+/** Durées du minuteur de concentration et pièces gagnées à la fin. */
+export const FOCUS_OPTIONS = [
+  { minutes: 15, reward: 15 },
+  { minutes: 25, reward: 30 },
+  { minutes: 50, reward: 70 }
+] as const
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0)
@@ -110,6 +147,23 @@ export function normalizeGame(raw: unknown, todayKey: string): GameState {
     g.trades.week = raw.trades.week
     g.trades.count = Math.min(AMBER.trade.perWeek, Math.floor(num(raw.trades.count)))
   }
+  if (isRecord(raw.room)) {
+    const { furniture, surfaces, layout } = raw.room
+    // Les meubles de départ sont toujours là ; le reste est ajouté s'il existe encore au catalogue.
+    if (isRecord(furniture))
+      for (const f of FURNITURE)
+        g.room.furniture[f.id] = Math.max(g.room.furniture[f.id] ?? 0, Math.min(MAX_COPIES, Math.floor(num(furniture[f.id]))))
+    for (const f of FURNITURE) if (!g.room.furniture[f.id]) delete g.room.furniture[f.id]
+    if (Array.isArray(surfaces)) for (const s of SURFACES) if (surfaces.includes(s.id) && !g.room.surfaces.includes(s.id)) g.room.surfaces.push(s.id)
+    g.room.layout = normalizeLayout(layout, g.room)
+  }
+  if (isRecord(raw.quests) && typeof raw.quests.day === 'string' && dayKeyRe.test(raw.quests.day)) {
+    const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((id): id is string => QUESTS.some((q) => q.id === id)) : [])
+    const q = { day: raw.quests.day, ids: ids(raw.quests.ids), done: ids(raw.quests.done), total: Math.floor(num(raw.quests.total)) }
+    // Liste abîmée : on garde le total, les quêtes du jour seront retirées au sort.
+    g.quests = q.ids.length === 3 ? q : { ...newQuestState(), total: q.total }
+  }
+  g.focusDone = Math.floor(num(raw.focusDone))
   return g
 }
 
@@ -144,8 +198,11 @@ export class Game {
     return [{ type: 'level-up', level: after, amber }]
   }
 
-  /** Règle série, bonus, évolutions et succès. À appeler régulièrement (et au changement de jour). */
-  update(todayKey: string, now: number): GameEvent[] {
+  /**
+   * Règle série, bonus, quêtes, évolutions et succès. À appeler régulièrement (et au changement
+   * de jour). `hasProject` : un dossier est suivi (les quêtes "projet" sont possibles).
+   */
+  update(todayKey: string, now: number, hasProject = false): GameEvent[] {
     const events: GameEvent[] = []
     settle(this.state.streak, this.days, todayKey)
     const bonus = claimDailyBonus(this.state.streak, this.days, todayKey)
@@ -156,6 +213,14 @@ export class Game {
       this.state.amber += amber
       events.push({ type: 'streak-bonus', coins: bonus, streak, amber })
     }
+
+    const quests = this.state.quests
+    const finished = settleQuests(quests, this.days[todayKey], todayKey, hasProject)
+    finished.forEach((q, i) => {
+      this.addCoins(q.reward)
+      const last = i === finished.length - 1 && quests.done.length === quests.ids.length
+      events.push({ type: 'quest', name: q.name, reward: q.reward, last })
+    })
 
     const stage = stageFor(this.totalSeconds())
     if (stage.stage > this.state.stage) {
@@ -179,8 +244,16 @@ export class Game {
   }
 
   /** Ce que mesurent les succès "partie" (collection, niveau). */
-  private progressTotals(): { owned: number; level: number } {
-    return { owned: this.state.owned.length, level: levelFor(this.state.xp).level }
+  private progressTotals(): GameTotals {
+    const { layout } = this.state.room
+    return {
+      owned: this.state.owned.length,
+      level: levelFor(this.state.xp).level,
+      placed: layout.items.length,
+      cozy: cozyLevel(layout.items).level,
+      quests: this.state.quests.total,
+      focus: this.state.focusDone
+    }
   }
 
   private wallet(): Wallet {
@@ -211,11 +284,38 @@ export class Game {
 
   /** Échange des pièces contre de l'ambre (limité par semaine). */
   tradeCoins(todayKey: string): { ok: boolean; reason?: string } {
-    const w = { coins: this.state.coins, amber: this.state.amber }
-    const result = tradeCoins(w, this.state.trades, todayKey)
-    this.state.coins = w.coins
-    this.state.amber = w.amber
-    return result
+    return tradeCoins(this.state, this.state.trades, todayKey)
+  }
+
+  /** Achète un meuble (un exemplaire de plus), un papier peint ou un sol. */
+  buyFurniture(id: string): { ok: boolean; reason?: string } {
+    const { room } = this.state
+    const item = furnitureById(id)
+    const surface = surfaceById(id)
+    const price = item?.price ?? surface?.price
+    if (price === undefined) return { ok: false, reason: 'Unknown item' }
+    if (item && (room.furniture[id] ?? 0) >= MAX_COPIES) return { ok: false, reason: `You already have ${MAX_COPIES}` }
+    if (item && price === 0) return { ok: false, reason: 'Starter furniture is not for sale' }
+    if (surface && room.surfaces.includes(id)) return { ok: false, reason: 'Already yours' }
+    if (this.state.coins < price) return { ok: false, reason: 'Not enough coins' }
+    this.state.coins -= price
+    if (item) room.furniture[id] = (room.furniture[id] ?? 0) + 1
+    else room.surfaces.push(id)
+    return { ok: true }
+  }
+
+  /** Enregistre l'aménagement (revalidé : seulement des meubles possédés, à des places possibles). */
+  setRoom(raw: unknown): void {
+    this.state.room.layout = normalizeLayout(raw, this.state.room)
+  }
+
+  /** Session de concentration terminée : verse la récompense et la renvoie. */
+  completeFocus(minutes: number): number {
+    const option = FOCUS_OPTIONS.find((o) => o.minutes === minutes)
+    if (!option) return 0
+    this.state.focusDone++
+    this.addCoins(option.reward)
+    return option.reward
   }
 
   /** Cosmétiques à dessiner sur le pet, dans l'ordre. */
@@ -258,6 +358,17 @@ export class Game {
           achievement: [amberForAchievement(0), amberForAchievement(Infinity)]
         }
       },
+      room: { ...structuredClone(this.state.room), cozy: cozyLevel(this.state.room.layout.items) },
+      quests: this.state.quests.ids.flatMap((id) => {
+        const q = QUESTS.find((x) => x.id === id)
+        if (!q) return []
+        const done = this.state.quests.done.includes(id)
+        const day = this.days[todayKey]
+        const value = done ? q.goal : Math.min(q.goal, day ? q.measure(day) : 0)
+        return [{ id, name: q.name, value, goal: q.goal, unit: q.unit, reward: q.reward, done }]
+      }),
+      // Le minuteur en cours est ajouté par le contrôleur (game-controller.ts).
+      focus: { running: null, done: this.state.focusDone, options: FOCUS_OPTIONS.map((o) => ({ ...o })) },
       earned: Math.floor(this.state.earned),
       xp: Math.floor(this.state.xp),
       level: levelFor(this.state.xp),

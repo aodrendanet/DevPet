@@ -18,12 +18,20 @@ export interface Totals {
   /** Cosmétiques possédés. */
   owned: number
   level: number
+  /** Meubles posés dans la pièce, cœurs de confort. */
+  placed: number
+  cozy: number
+  quests: number
+  focus: number
 }
+
+/** Ce que les succès mesurent en dehors de l'historique d'activité. */
+export type GameTotals = Pick<Totals, 'owned' | 'level' | 'placed' | 'cozy' | 'quests' | 'focus'>
 
 export function totalsOf(
   days: Readonly<Record<string, DayStats>>,
   bestStreak: number,
-  game: { owned: number; level: number } = { owned: 0, level: 1 }
+  game: Partial<GameTotals> = {}
 ): Totals {
   const t: Totals = {
     activeSeconds: 0,
@@ -35,8 +43,13 @@ export function totalsOf(
     bestEarlySeconds: 0,
     languages30m: 0,
     bestStreak,
-    owned: game.owned,
-    level: game.level
+    owned: 0,
+    level: 1,
+    placed: 0,
+    cozy: 0,
+    quests: 0,
+    focus: 0,
+    ...game
   }
   const langs: Record<string, number> = {}
   for (const d of Object.values(days)) {
@@ -86,7 +99,12 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'level-10', name: 'Double digits', description: 'Reach level 10', reward: 200, measure: (t) => t.level, goal: 10, unit: 'count' },
   { id: 'level-25', name: 'Veteran', description: 'Reach level 25', reward: 500, measure: (t) => t.level, goal: 25, unit: 'count' },
   { id: 'collector', name: 'Collector', description: 'Own 5 cosmetics', reward: 150, measure: (t) => t.owned, goal: 5, unit: 'count' },
-  { id: 'fashionista', name: 'Fashionista', description: 'Own 15 cosmetics', reward: 500, measure: (t) => t.owned, goal: 15, unit: 'count' }
+  { id: 'fashionista', name: 'Fashionista', description: 'Own 15 cosmetics', reward: 500, measure: (t) => t.owned, goal: 15, unit: 'count' },
+  { id: 'homebody', name: 'Home sweet home', description: 'Place 12 pieces of furniture in the room', reward: 150, measure: (t) => t.placed, goal: 12, unit: 'count' },
+  { id: 'cozy-max', name: 'Maximum cozy', description: 'Reach 5 hearts of comfort in the room', reward: 600, measure: (t) => t.cozy, goal: 5, unit: 'count' },
+  { id: 'quests-10', name: 'Adventurer', description: 'Finish 10 daily quests', reward: 100, measure: (t) => t.quests, goal: 10, unit: 'count' },
+  { id: 'quests-100', name: 'Quest master', description: 'Finish 100 daily quests', reward: 500, measure: (t) => t.quests, goal: 100, unit: 'count' },
+  { id: 'focus-10', name: 'Deep work', description: 'Finish 10 focus sessions', reward: 200, measure: (t) => t.focus, goal: 10, unit: 'count' }
 ]
 
 /** Succès qui viennent d'être atteints (pas encore dans `unlocked`). */
