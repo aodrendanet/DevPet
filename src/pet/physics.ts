@@ -9,6 +9,8 @@ export const MAX_THROW_SPEED = 1800 // px/s
 export const WALL_BOUNCE = 0.45
 /** Freinage horizontal dans l'air (fraction de vx conservée par seconde). */
 export const AIR_DRAG_PER_SEC = 0.5
+/** Lancé au moins à cette vitesse contre un bord ouvert (`Arena.exit`), le pet sort de l'écran. */
+export const EXIT_SPEED = 700 // px/s
 
 export interface Body {
   x: number
@@ -24,10 +26,15 @@ export interface Arena {
   /** Taille du pet à l'écran. */
   petWidth: number
   petHeight: number
+  /** Bords ouverts : un lancer assez fort sort de l'écran au lieu de rebondir (voyage chez un ami). */
+  exit?: boolean
 }
 
 export const floorY = (a: Arena): number => a.height - a.petHeight
 export const maxX = (a: Arena): number => Math.max(0, a.width - a.petWidth)
+
+/** Le pet est entièrement sorti, et s'éloigne encore. */
+export const hasLeft = (b: Body, a: Arena): boolean => (b.x <= -a.petWidth && b.vx < 0) || (b.x >= a.width && b.vx > 0)
 
 /**
  * Avance un corps en chute libre de `dt` secondes (modifie `body` en place : pas d'allocation
@@ -39,14 +46,15 @@ export function stepFalling(body: Body, dt: number, arena: Arena): number | null
   body.x += body.vx * dt
   body.y += body.vy * dt
 
-  // Murs gauche/droite : on rebondit en perdant de l'énergie.
+  // Murs gauche/droite : on rebondit en perdant de l'énergie. Sauf si le pet passe le bord :
+  // lancé assez fort vers un ami, ou en train d'entrer (il arrive du dehors).
   const right = maxX(arena)
-  if (body.x < 0) {
-    body.x = 0
-    body.vx = Math.abs(body.vx) * WALL_BOUNCE
-  } else if (body.x > right) {
-    body.x = right
-    body.vx = -Math.abs(body.vx) * WALL_BOUNCE
+  const beyond = body.x < 0 ? -1 : body.x > right ? 1 : 0
+  const outward = body.vx * beyond
+  const crossing = beyond !== 0 && (outward < 0 || (arena.exit === true && outward >= EXIT_SPEED))
+  if (beyond !== 0 && !crossing) {
+    body.x = beyond < 0 ? 0 : right
+    body.vx = -beyond * Math.abs(body.vx) * WALL_BOUNCE
   }
   // Plafond (haut de l'écran) : on stoppe la montée.
   if (body.y < 0) {
@@ -58,6 +66,11 @@ export function stepFalling(body: Body, dt: number, arena: Arena): number | null
   if (body.y >= floor) {
     const impact = body.vy
     body.y = floor
+    if (crossing) {
+      // À cheval sur le bord, il glisse : il n'atterrit qu'une fois entier à l'écran.
+      body.vy = 0
+      return null
+    }
     body.vx = 0
     body.vy = 0
     return impact

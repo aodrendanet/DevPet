@@ -52,8 +52,18 @@ function sessionStorage(file: string): SupportedStorage {
   }
 }
 
+export type Backend = ReturnType<typeof supabaseBackend>
+
+/** Le serveur, partagé par le classement et les voyages ; null si l'app a été construite sans. */
+export const createBackend = (userData: string): Backend | null =>
+  SUPABASE_URL && SUPABASE_KEY
+    ? supabaseBackend(SUPABASE_URL, SUPABASE_KEY, sessionStorage(join(userData, 'friends-session.bin')))
+    : null
+
 export function setupFriends(opts: {
-  userData: string
+  backend: Backend | null
+  /** Juste avant une déconnexion voulue (la session marche encore). */
+  beforeSignOut(): Promise<void>
   payload(): StatsPayload
   broadcast(status: FriendsStatus): void
   /** Nouvelle demande d'ami reçue. */
@@ -66,12 +76,8 @@ export function setupFriends(opts: {
   card(): FriendCard
   onBoard(board: Leaderboard): void
 }): FriendsService {
-  const backend =
-    SUPABASE_URL && SUPABASE_KEY
-      ? supabaseBackend(SUPABASE_URL, SUPABASE_KEY, sessionStorage(join(opts.userData, 'friends-session.bin')))
-      : null
   const service = new FriendsService({
-    backend,
+    backend: opts.backend,
     payload: opts.payload,
     onStatus: opts.broadcast,
     onFriendRequest: opts.notifyRequest,
@@ -91,6 +97,7 @@ export function setupFriends(opts: {
     service.signIn(str(email), str(password))
   )
   ipcMain.handle(APP_IPC.friendsSignOut, async () => {
+    await opts.beforeSignOut()
     await service.signOut()
     return service.status()
   })

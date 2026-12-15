@@ -6,11 +6,14 @@ import {
   type Rng,
   type World,
   animationFor,
+  arrive,
   createPet,
   cuddle,
   dragTo,
   grab,
   isMoving,
+  launchOf,
+  leap,
   nextWake,
   react,
   release,
@@ -334,5 +337,71 @@ describe('caresse', () => {
     const pet = petAt('idle')
     cuddle(pet, world, seq(0.5))
     expect(pet.state).toBe('idle')
+  })
+})
+
+describe('voyage chez un ami', () => {
+  const open: World = { ...world, width: 1700, exit: true }
+  /** Simule jusqu'à la fin du vol. */
+  const fly = (pet: PetModel, w: World): void => {
+    for (let i = 0; i < 600 && pet.state === 'falling'; i++) update(pet, 1 / 60, w, seq(0.5))
+  }
+  const thrown = (w: World, x: number, y: number, vx: number, vy = 0): PetModel => {
+    const pet = createPet(w, seq(0.5))
+    grab(pet)
+    dragTo(pet, x, y, w)
+    release(pet, vx, vy)
+    return pet
+  }
+
+  it('sort par le bord si on le lance fort, et ne bouge plus', () => {
+    const pet = thrown(open, 1200, 100, 1600, -200)
+    fly(pet, open)
+    expect(pet.state).toBe('away')
+    expect(launchOf(pet, open)).toMatchObject({ side: 'right' })
+    expect(launchOf(pet, open).speed).toBeGreaterThan(1000)
+    expect(nextWake(pet, 100)).toBe(Infinity)
+    react(pet, 'happy', seq(0.5))
+    setMood(pet, 'coding', open, seq(0.5))
+    update(pet, 1, open, seq(0.5))
+    expect(pet.state).toBe('away')
+  })
+
+  it('rebondit si le lancer est trop mou, ou si aucun ami n’est choisi', () => {
+    for (const [w, vx] of [[open, 500], [{ ...open, exit: false }, 1600]] as const) {
+      const pet = thrown(w, 1500, 100, vx)
+      fly(pet, w)
+      expect(pet.state).not.toBe('away')
+      expect(pet.body.x).toBeLessThanOrEqual(maxX(w))
+      expect(pet.body.y).toBe(floorY(w))
+    }
+  })
+
+  it('entre par le bord opposé et atterrit entier à l’écran, même bords ouverts', () => {
+    for (const from of ['left', 'right'] as const)
+      for (const [speed, height] of [[1500, 0.2], [0, 1], [3000, 0.9]] as const) {
+        const pet = createPet(open, seq(0.5))
+        arrive(pet, { from, speed, lift: 0, height }, open)
+        expect(pet.body.x).toBe(from === 'left' ? -open.petWidth : open.width)
+        update(pet, 1 / 60, open, seq(0.5))
+        expect(pet.state).toBe('falling')
+        fly(pet, open)
+        expect(pet.state).not.toBe('away')
+        expect(pet.body.x).toBeGreaterThanOrEqual(0)
+        expect(pet.body.x).toBeLessThanOrEqual(maxX(open))
+        expect(pet.body.y).toBe(floorY(open))
+      }
+  })
+
+  it('leap : rentre chez lui d’où qu’il soit, sur petit ou grand écran', () => {
+    for (const width of [1000, 1700, 2560, 3840])
+      for (const at of [0, 0.25, 0.49, 0.5, 0.8, 1]) {
+        const w: World = { ...open, width, height: 1000 }
+        const pet = createPet(w, seq(0.5))
+        pet.body.x = at * maxX(w)
+        leap(pet, w)
+        fly(pet, w)
+        expect(pet.state, `${width} ${at}`).toBe('away')
+      }
   })
 })

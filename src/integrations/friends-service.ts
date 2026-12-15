@@ -76,7 +76,7 @@ export const SYNC_EVERY_MS = 15 * 60_000
 export const TREATS_EVERY_MS = 3 * 60_000
 
 /** Le serveur n'a pas (encore) cette table ou cette fonction : schéma installé avant les pièces. */
-const isMissing = (err: unknown): boolean => {
+export const isMissing = (err: unknown): boolean => {
   const e = (typeof err === 'object' && err ? err : {}) as { code?: unknown; message?: unknown }
   return ['PGRST202', 'PGRST205', '42P01', '42883'].includes(String(e.code)) || /schema cache/i.test(String(e.message))
 }
@@ -90,7 +90,7 @@ export function friendlyError(err: unknown): string {
   if (/invalid login credentials/i.test(msg)) return 'Wrong email or password.'
   if (/already registered|already been registered/i.test(msg)) return 'An account already exists with this email. Log in instead.'
   if (/email not confirmed/i.test(msg)) return 'Confirm your email first (check your inbox), then log in.'
-  if (isMissing(err)) return "The friends server doesn't support this yet. Its owner needs to run the latest files of supabase/migrations (003-rooms.sql, 004-cards.sql)."
+  if (isMissing(err)) return "The friends server doesn't support this yet. Its owner needs to run the latest files of supabase/migrations (003-rooms.sql, 004-cards.sql, 005-throws.sql)."
   if (/rate limit/i.test(msg)) return 'Too many attempts. Wait a few minutes and try again.'
   return msg || 'Something went wrong.'
 }
@@ -128,6 +128,11 @@ export class FriendsService {
       roomsAvailable: this.roomsAvailable,
       cardsAvailable: this.cardsAvailable
     }
+  }
+
+  /** Joueur connecté. */
+  get me(): { userId: string; username: string } | null {
+    return this.user && this.username ? { userId: this.user.id, username: this.username } : null
   }
 
   /** Restaure la session enregistrée et lance la synchro périodique. */

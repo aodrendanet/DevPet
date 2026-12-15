@@ -5,6 +5,7 @@ import type { DayStats, LiveStatus } from './activity'
 import type { ChestResult, GameView, PetAppearance, PetFx, SlotName } from './game'
 import type { PetMood, PetReaction } from './mood'
 import type { RoomLayout } from './room'
+import type { Arrival, Launch, TravelView } from './travel'
 import type { IntegrationSettings, PetSettings, Rect, TrackingSettings } from './types'
 
 export const IPC = {
@@ -31,7 +32,15 @@ export const IPC = {
   /** renderer → main (send) : le pet a été caressé (clic sans le déplacer). */
   petted: 'overlay:petted',
   /** renderer → main (send) : clic droit sur le pet. */
-  menu: 'overlay:menu'
+  menu: 'overlay:menu',
+  /** main → renderer : les bords de l'écran sont-ils ouverts (un ami est visé) ? */
+  exit: 'overlay:exit',
+  /** renderer → main (send) : le pet est sorti de l'écran. */
+  left: 'overlay:left',
+  /** main → renderer : le pet arrive du dehors. */
+  arrive: 'overlay:arrive',
+  /** main → renderer : le pet d'un ami rentre chez lui, d'un bond. */
+  leap: 'overlay:leap'
 } as const
 
 export interface OverlayInitialState {
@@ -41,6 +50,10 @@ export interface OverlayInitialState {
   workArea: Rect
   mood: PetMood
   appearance: PetAppearance
+  /** Bords de l'écran ouverts dès le départ. */
+  exit: boolean
+  /** Le pet d'un ami commence par arriver en vol ; null : notre pet, déjà là. */
+  arrival: Arrival | null
 }
 
 /** API exposée dans `window.devpet` par le preload de l'overlay. */
@@ -58,6 +71,10 @@ export interface DevpetOverlayApi {
   onPetSettings(callback: (pet: PetSettings) => void): () => void
   petted(): void
   openMenu(): void
+  onExit(callback: (open: boolean) => void): () => void
+  left(launch: Launch): void
+  onArrive(callback: (arrival: Arrival) => void): () => void
+  onLeap(callback: () => void): () => void
 }
 
 // ─── Fenêtres "app" (réglages, stats) ────────────────────────────────────────────────────────
@@ -139,6 +156,15 @@ export const APP_IPC = {
   sendTreat: 'app:send-treat',
   /** invoke : attentions reçues par mon pet. */
   getTreats: 'app:get-treats',
+  /** invoke : voyages du pet entre amis (relit la liste des amis qui acceptent les lancers). */
+  getTravel: 'app:get-travel',
+  /** main → renderer : un voyage commence, finit, ou un réglage a changé. */
+  travel: 'app:travel',
+  /** invoke : accepter ou non les lancers sur mon bureau. */
+  setDeskOpen: 'app:set-desk-open',
+  /** invoke : ami visé par mes lancers (null : personne). */
+  setThrowTarget: 'app:set-throw-target',
+  callPetBack: 'app:call-pet-back',
   /** invoke : copier une zone de la fenêtre dans le presse-papiers (photo de la pièce). */
   copyPhoto: 'app:copy-photo'
 } as const
@@ -212,6 +238,11 @@ export interface DevpetAppApi {
   visitRoom(userId: string): Promise<{ layout: RoomLayout } | { error: string }>
   sendTreat(userId: string, kind: TreatKind): Promise<FriendsResult>
   getTreats(): Promise<ReceivedTreat[]>
+  getTravel(): Promise<TravelView>
+  onTravel(callback: (view: TravelView) => void): () => void
+  setDeskOpen(open: boolean): Promise<FriendsResult>
+  setThrowTarget(userId: string | null): Promise<void>
+  callPetBack(): Promise<void>
   /** Zone en pixels CSS de la fenêtre. */
   copyPhoto(rect: { x: number; y: number; width: number; height: number }): Promise<boolean>
 }

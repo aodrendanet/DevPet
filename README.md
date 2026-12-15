@@ -245,7 +245,30 @@ Les profils et le classement de l'arcade demandent
 [`supabase/migrations/003-rooms.sql`](supabase/migrations/003-rooms.sql) sur le serveur ; sans lui,
 le reste marche normalement.
 
-Serveur : un projet **Supabase gratuit** à toi, branché au build. Mise en place (une fois,
+### Lancer son pet chez un ami
+
+Choisis un ami (clic droit sur le pet → **Throw to**, ou l'onglet Friends), puis jette ton pet fort
+contre le bord gauche ou droit de l'écran : il en sort, et arrive par le bord opposé sur le bureau
+de ton ami, avec son allure et son nom. Ton ami peut te le relancer ; sinon il rentre au bout de 10 min,
+ou quand tu le rappelles (icône de la zone de notification, ou onglet Friends). Ton temps de code
+compte normalement pendant son absence.
+
+- **Accord** : ton ami doit avoir coché « Let my friends throw their pet onto my desktop » (décoché
+  par défaut). Un seul visiteur à la fois, 20 lancers par heure et par ami au plus.
+- **Personne pour l'attraper** (PC éteint, session verrouillée, pet masqué, absent depuis 10 min) : le
+  pet revient en rebondissant après 6 s. Il n'est jamais à deux endroits.
+- **Direct** : l'app est prévenue par Supabase Realtime. La connexion n'est ouverte que si ton bureau
+  accepte les visites ou que ton pet est en voyage. Le visiteur a sa propre petite fenêtre, fermée
+  dès qu'il repart : elle coûte à peu près un pet de plus.
+- **Envoyé au serveur** : chez qui il va, et la vitesse et la hauteur du lancer. Une ligne par joueur,
+  remplacée à chaque voyage, et l'heure de tes derniers lancers (pour la limite).
+
+Demande [`supabase/migrations/005-throws.sql`](supabase/migrations/005-throws.sql) sur le serveur.
+Règles testées dans `src/integrations/travel-service.ts`, fenêtres dans `src/main/travel.ts`.
+
+### Serveur
+
+Un projet **Supabase gratuit** à toi, branché au build. Mise en place (une fois,
 ~5 min) : [supabase/README.md](supabase/README.md). Session de connexion enregistrée chiffrée
 (`friends-session.bin`, clé du compte Windows). Déconnexion et suppression du compte dans Settings.
 
@@ -322,6 +345,8 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 | `tracking.idleTimeoutMinutes` | `2` | délai sans entrée avant la pause automatique (1–30) |
 | `bubbles` | `true` | le pet parle dans de petites bulles |
 | `breaks` | `true` | il propose une pause pendant les longues sessions |
+| `deskOpen` | `false` | les amis peuvent lancer leur pet sur ce bureau |
+| `throwTarget` | `null` | ami visé par les lancers (aucun : le pet rebondit) |
 | `notifications` | `true` | notifications Windows (succès, évolutions, niveaux, série) |
 | `autoStartConfigured` | `false` | interne : le démarrage avec Windows a été activé au 1er lancement de l'app installée (ensuite seul le choix dans Settings compte) |
 | `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |

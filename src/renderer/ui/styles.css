@@ -2104,3 +2104,13 @@ dl.scores {
 p.note {
   margin: 0 var(--px) 22px;
 }
+
+/* ─── Lancer son pet chez un ami ─────────────────────────────────────────────────────── */
+.throws .chips {
+  margin: 0;
+}
+.throws .trip {
+  background: var(--well);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}

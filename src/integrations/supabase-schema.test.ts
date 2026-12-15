@@ -14,6 +14,7 @@ create schema auth;
 grant usage on schema auth to anon, authenticated;
 grant usage on schema public to anon, authenticated;
 create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
+create publication supabase_realtime;
 create function auth.uid() returns uuid language sql stable as
   $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 `
@@ -242,11 +243,12 @@ describe('pièces et attentions', () => {
     await rpc(BOB, `select public.respond_friend_request($1, true)`, [ALICE])
   })
 
-  it('schema.sql contient la migration 003, puis finit par la 004', () => {
+  it('schema.sql contient les migrations 003 et 004, puis finit par la 005', () => {
     const read = (file: string): string => readFileSync(resolve(import.meta.dirname, '../../supabase/migrations', file), 'utf8').replaceAll('\r\n', '\n')
     const schema = SCHEMA.replaceAll('\r\n', '\n')
     expect(schema.includes(read('003-rooms.sql').trimEnd())).toBe(true)
-    expect(schema.trimEnd().endsWith(read('004-cards.sql').trimEnd())).toBe(true)
+    expect(schema.includes(read('004-cards.sql').trimEnd())).toBe(true)
+    expect(schema.trimEnd().endsWith(read('005-throws.sql').trimEnd())).toBe(true)
   })
 
   it('un profil se voit entre amis acceptés seulement, et ne se modifie que par son propriétaire', async () => {
@@ -303,6 +305,88 @@ describe('pièces et attentions', () => {
     await expect(give(ALICE, BOB)).rejects.toThrow(/This pet is full/)
     await expect(rpc(BOB, `select * from public.treats`)).rejects.toThrow(/permission denied/)
     await expect(rpc(null, `select * from public.list_treats()`)).rejects.toThrow(/permission denied/)
+  })
+})
+
+describe('lancer son pet', () => {
+  const rpc = async <T = unknown>(user: string | null, sql: string, params: unknown[] = []): Promise<T[]> =>
+    as(user, async () => (await db.query<T>(sql, params)).rows)
+  const open = (user: string): Promise<unknown> => rpc(user, `insert into public.desks (user_id) values ($1)`, [user])
+  const toss = async (from: string, to: string, side = 'right'): Promise<number> =>
+    Number((await rpc<{ t: string }>(from, `select public.throw_pet($1, $2, 1200, -300, 0.5) as t`, [to, side]))[0]!.t)
+  const land = async (host: string, owner: string, trip: number): Promise<boolean> =>
+    (await rpc<{ ok: boolean }>(host, `select public.land_visit($1, $2) as ok`, [owner, trip]))[0]!.ok
+  const list = (user: string) =>
+    rpc<{ owner: string; username: string; state: string; side: string }>(user, `select * from public.list_visits()`)
+  const age = (interval: string): Promise<unknown> =>
+    db.query(`update public.visits set started_at = now() - $1::interval`, [interval])
+
+  beforeEach(async () => {
+    for (const [id, name] of [[ALICE, 'alice'], [BOB, 'bob'], [CARL, 'carl']] as const) await signUp(id, name)
+    await db.query(`insert into public.friendships (requester, addressee, status) values ($1,$2,'accepted'), ($3,$2,'accepted')`, [ALICE, BOB, CARL])
+  })
+
+  it('aller, atterrissage, retour : chaque joueur voit le voyage qui le concerne', async () => {
+    await open(BOB)
+    const trip = await toss(ALICE, BOB)
+    expect(await list(BOB)).toMatchObject([{ owner: ALICE, username: 'alice', state: 'flying', side: 'right' }])
+    expect(await list(CARL)).toEqual([])
+    expect(await land(CARL, ALICE, trip)).toBe(false) // pas chez lui
+    expect(await land(BOB, ALICE, trip)).toBe(true)
+    expect(await list(ALICE)).toMatchObject([{ username: 'bob', state: 'landed' }])
+    // Seul l'hôte peut le relancer.
+    const back = (user: string) => rpc(user, `select public.return_pet($1, $2, 'left', 900, 0, 0.2)`, [ALICE, trip])
+    await back(CARL)
+    expect((await list(ALICE))[0]!.state).toBe('landed')
+    await back(BOB)
+    expect(await list(ALICE)).toMatchObject([{ state: 'returning', side: 'left' }])
+    await rpc(ALICE, `select public.recall_pet($1)`, [trip - 1]) // un ancien voyage : sans effet
+    expect(await list(ALICE)).toHaveLength(1)
+    await rpc(ALICE, `select public.recall_pet()`)
+    expect(await list(ALICE)).toEqual([])
+    expect(await land(BOB, ALICE, trip)).toBe(false) // rentré : trop tard
+  })
+
+  it('refuse sans amitié, sans accord, ou si la place est prise', async () => {
+    await expect(toss(ALICE, BOB)).rejects.toThrow(/desk is closed/)
+    await open(BOB)
+    await open(CARL)
+    await expect(toss(ALICE, CARL)).rejects.toThrow(/not friends/)
+    await expect(toss(ALICE, BOB, 'up')).rejects.toThrow(/check constraint/)
+    await toss(ALICE, BOB)
+    await expect(toss(CARL, BOB)).rejects.toThrow(/already visiting/)
+    await age('30 seconds') // jamais arrivé : la place se libère, et il est trop tard pour atterrir
+    expect(await land(BOB, ALICE, 1)).toBe(false)
+    await toss(CARL, BOB)
+  })
+
+  it('20 lancers par heure et par ami au plus', async () => {
+    await open(BOB)
+    for (let i = 0; i < 20; i++) expect(await toss(ALICE, BOB)).toBe(i + 1)
+    await expect(toss(ALICE, BOB)).rejects.toThrow(/Too many throws/)
+    await db.exec(`update public.throw_log set created_at = now() - interval '2 hours'`)
+    await toss(ALICE, BOB)
+  })
+
+  it('rien à lire ni à écrire hors des fonctions', async () => {
+    await open(BOB)
+    await toss(ALICE, BOB)
+    expect(await rpc(CARL, `select * from public.visits`)).toEqual([])
+    expect(await rpc(BOB, `select * from public.visits`)).toHaveLength(1)
+    for (const sql of [`update public.visits set state = 'home'`, `delete from public.visits`, `select * from public.throw_log`, `select public.are_friends('${ALICE}', '${BOB}')`])
+      await expect(rpc(ALICE, sql)).rejects.toThrow(/permission denied/)
+    await expect(rpc(null, `select * from public.list_visits()`)).rejects.toThrow(/permission denied/)
+    await expect(rpc(ALICE, `insert into public.desks (user_id) values ($1)`, [CARL])).rejects.toThrow(/row-level security/)
+    // Le bureau ouvert de Bob se voit entre amis seulement.
+    expect(await rpc(CARL, `select user_id from public.desks`)).toEqual([{ user_id: BOB }])
+    await rpc(BOB, `select public.remove_friend($1)`, [ALICE])
+    expect(await rpc(ALICE, `select user_id from public.desks`)).toEqual([])
+    expect(await list(ALICE)).toEqual([]) // amitié retirée : le pet rentre
+  })
+
+  it('la migration 005 peut être relancée, et publie les voyages en direct', async () => {
+    await db.exec(readFileSync(resolve(import.meta.dirname, '../../supabase/migrations/005-throws.sql'), 'utf8'))
+    expect((await db.query(`select tablename from pg_publication_tables where pubname = 'supabase_realtime'`)).rows).toEqual([{ tablename: 'visits' }])
   })
 })
 

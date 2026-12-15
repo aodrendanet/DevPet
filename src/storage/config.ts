@@ -5,6 +5,7 @@
 // une config complète et valide. Un champ invalide est remplacé par sa valeur par défaut,
 // sans faire échouer le reste.
 import type { CodeApp } from '@shared/activity'
+import type { Person } from '@shared/travel'
 import type { IntegrationSettings, PetSettings, TrackingSettings } from '@shared/types'
 import { DEFAULT_CODE_APPS } from '@tracker/app-matcher'
 
@@ -31,6 +32,10 @@ export interface AppConfig {
   /** Le pet parle dans une petite bulle ; il propose une pause après une longue session. */
   bubbles: boolean
   breaks: boolean
+  /** Les amis peuvent lancer leur pet sur ce bureau (fermé par défaut). */
+  deskOpen: boolean
+  /** Ami vers qui part le pet quand on le jette hors de l'écran ; null : il rebondit. */
+  throwTarget: Person | null
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -50,7 +55,9 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   roomOpen: false,
   lastTreat: 0,
   bubbles: true,
-  breaks: true
+  breaks: true,
+  deskOpen: false,
+  throwTarget: null
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -116,6 +123,9 @@ export function normalizeIntegrations(raw: unknown): IntegrationSettings {
   }
 }
 
+const normalizePerson = (raw: unknown): Person | null =>
+  isRecord(raw) && nonEmptyString(raw.userId) && nonEmptyString(raw.username) ? { userId: raw.userId, username: raw.username } : null
+
 export function normalizeConfig(raw: unknown): AppConfig {
   const src = isRecord(raw) ? raw : {}
   const pet = isRecord(src.pet) ? src.pet : {}
@@ -135,6 +145,8 @@ export function normalizeConfig(raw: unknown): AppConfig {
     roomOpen: bool(src.roomOpen, DEFAULT_CONFIG.roomOpen),
     lastTreat: Math.floor(num(src.lastTreat, 0, 0, Number.MAX_SAFE_INTEGER)),
     bubbles: bool(src.bubbles, DEFAULT_CONFIG.bubbles),
-    breaks: bool(src.breaks, DEFAULT_CONFIG.breaks)
+    breaks: bool(src.breaks, DEFAULT_CONFIG.breaks),
+    deskOpen: bool(src.deskOpen, DEFAULT_CONFIG.deskOpen),
+    throwTarget: normalizePerson(src.throwTarget)
   }
 }

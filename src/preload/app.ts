@@ -5,6 +5,7 @@ import { APP_IPC, type DevpetAppApi } from '@shared/ipc'
 import type { LiveStatus } from '@shared/activity'
 import type { GameView } from '@shared/game'
 import type { FriendsStatus } from '@shared/friends'
+import type { TravelView } from '@shared/travel'
 
 const api: DevpetAppApi = {
   getSettings: () => ipcRenderer.invoke(APP_IPC.getSettings),
@@ -67,6 +68,15 @@ const api: DevpetAppApi = {
   visitRoom: (userId) => ipcRenderer.invoke(APP_IPC.visitRoom, String(userId)),
   sendTreat: (userId, kind) => ipcRenderer.invoke(APP_IPC.sendTreat, String(userId), String(kind)),
   getTreats: () => ipcRenderer.invoke(APP_IPC.getTreats),
+  getTravel: () => ipcRenderer.invoke(APP_IPC.getTravel),
+  onTravel: (callback) => {
+    const listener = (_e: IpcRendererEvent, v: TravelView): void => callback(v)
+    ipcRenderer.on(APP_IPC.travel, listener)
+    return () => ipcRenderer.off(APP_IPC.travel, listener)
+  },
+  setDeskOpen: (open) => ipcRenderer.invoke(APP_IPC.setDeskOpen, open === true),
+  setThrowTarget: (userId) => ipcRenderer.invoke(APP_IPC.setThrowTarget, userId === null ? null : String(userId)),
+  callPetBack: () => ipcRenderer.invoke(APP_IPC.callPetBack),
   copyPhoto: ({ x, y, width, height }) => ipcRenderer.invoke(APP_IPC.copyPhoto, { x, y, width, height })
 }
 

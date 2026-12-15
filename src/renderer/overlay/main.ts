@@ -11,15 +11,19 @@ import manifestJson from '@assets/pets/default/spritesheet.json'
 // Chromium refuse fetch() et "souille" le canvas (getImageData interdit → pas de hit-test).
 import spritesheetUrl from '@assets/pets/default/spritesheet.png?inline'
 import type { PetAppearance, PetFx } from '@shared/game'
+import type { Arrival } from '@shared/travel'
 import type { Rect } from '@shared/types'
 import { Animator } from '@pet/animator'
 import {
   type World,
   animationFor,
+  arrive,
   createPet,
   cuddle,
   dragTo,
   grab,
+  launchOf,
+  leap,
   nextWake,
   react,
   release,
@@ -91,7 +95,7 @@ async function main(): Promise<void> {
 
   let workArea: Rect = initial.workArea
   // `world` est réutilisé (muté) : la simulation garde la même référence.
-  const world: World = { width: 0, height: 0, petWidth: 0, petHeight: 0, walkSpeed: initial.pet.walkSpeed }
+  const world: World = { width: 0, height: 0, petWidth: 0, petHeight: 0, walkSpeed: initial.pet.walkSpeed, exit: initial.exit }
   let layout: PetWindowLayout = petWindowLayout(1, 1)
 
   /** Recalcule tout ce qui dépend de l'écran (zone de travail, DPI). */
@@ -112,6 +116,13 @@ async function main(): Promise<void> {
   relayout()
 
   const pet = createPet(world, Math.random, initial.mood)
+  /** Ce qu'il dira en touchant le sol, quand il arrive du dehors. */
+  let greeting: string | null = null
+  const enterFrom = (a: Arrival): void => {
+    arrive(pet, a, world)
+    greeting = a.say
+  }
+  if (initial.arrival) enterFrom(initial.arrival)
   const animator = new Animator(manifest.animations, animationFor(pet.state))
   const drag = new DragTracker()
   const windowRect: Rect = { x: 0, y: 0, width: 0, height: 0 }
@@ -139,6 +150,14 @@ async function main(): Promise<void> {
   // ---------------------------------------------------------------- boucle
   const loop = new AdaptiveLoop((dt) => {
     update(pet, dt, world, Math.random)
+    if (pet.state === 'away') {
+      api.left(launchOf(pet, world)) // sorti de l'écran : le main masque la fenêtre (ou la ferme)
+      return Infinity
+    }
+    if (greeting !== null && pet.state !== 'falling') {
+      if (pet.state !== 'dragged') fx.play({ kind: 'say', text: greeting })
+      greeting = null
+    }
     animator.play(animationFor(pet.state))
     animator.update(dt)
     placeWindow()
@@ -235,6 +254,19 @@ async function main(): Promise<void> {
   api.onReact((reaction) => {
     react(pet, reaction, Math.random)
     animator.play(animationFor(pet.state), true) // rejoue depuis la 1re frame
+    loop.wake()
+  })
+
+  // ---------------------------------------------------------------- voyages chez les amis
+  api.onExit((open) => (world.exit = open))
+  api.onArrive((arrival) => {
+    enterFrom(arrival)
+    placeWindow() // hors de l'écran, avant que la fenêtre ne réapparaisse
+    loop.wake()
+  })
+  api.onLeap(() => {
+    document.body.classList.remove('dragging')
+    leap(pet, world)
     loop.wake()
   })
 

@@ -23,7 +23,8 @@ import { broadcastToAppWindows, hasOpenAppWindow, openSettingsWindow, openStatsW
 import { GameController } from './game-controller'
 import { Integrations, newToken } from './integrations'
 import { obsSource } from './obs'
-import { setupFriends } from './friends'
+import { createBackend, setupFriends } from './friends'
+import { setupTravel } from './travel'
 import { obsRoutes } from '../integrations/obs-overlay'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
@@ -120,7 +121,8 @@ async function bootstrap(): Promise<void> {
     n.show()
   }
   const voice: PetVoice = new PetVoice({
-    bubbles: () => config.bubbles,
+    // En voyage, il ne peut rien dire ici : les rappels de pause passent en notification.
+    bubbles: () => config.bubbles && !travel.service.isAway,
     breaks: () => config.breaks,
     mood: () => mood.current,
     streak: () => game.view().streak.current,
@@ -188,6 +190,7 @@ async function bootstrap(): Promise<void> {
     })
     updateConfig({ pet: next.pet, bubbles: next.bubbles, breaks: next.breaks })
     overlay?.send(IPC.petSettings, config.pet)
+    travel.applyPetSettings()
     return appSettings()
   })
   ipcMain.handle(APP_IPC.setNotifications, (_e, enabled: unknown) => {
@@ -234,8 +237,32 @@ async function bootstrap(): Promise<void> {
   })
   ipcMain.handle(APP_IPC.getStatus, () => trk.status())
   // ─── Classement entre amis (opt-in : rien n'est envoyé sans compte) ───────────────────────
+  const backend = createBackend(userData)
+  const travel = setupTravel({
+    backend,
+    settings: {
+      get deskOpen() {
+        return config.deskOpen
+      },
+      get target() {
+        return config.throwTarget
+      },
+      save: ({ deskOpen = config.deskOpen, target = config.throwTarget }) => updateConfig({ deskOpen, throwTarget: target })
+    },
+    overlay: () => overlay,
+    petVisible: () => config.petVisible,
+    pet: () => config.pet,
+    petName: () => game.petName,
+    bubbles: () => config.bubbles,
+    popUp: (menu) => tray?.popUp(menu),
+    broadcast: (view) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.travel, view),
+    changed: () => tray?.refresh(),
+    notify: (title, body) => notify(title, body, 'Friends'),
+    cheer: () => mood.react('happy')
+  })
   const friends = setupFriends({
-    userData,
+    backend,
+    beforeSignOut: () => travel.service.leave(),
     payload: () => {
       const view = game.view()
       const look = game.appearance()
@@ -248,10 +275,14 @@ async function bootstrap(): Promise<void> {
         cosmetics: look.cosmetics
       })
     },
-    broadcast: (status) => hasOpenAppWindow() && broadcastToAppWindows(APP_IPC.friends, status),
+    broadcast: (status) => {
+      if (hasOpenAppWindow()) broadcastToAppWindows(APP_IPC.friends, status)
+      void travel.service.setUser(status.signedIn ? friends.me : null)
+    },
     notifyRequest: (username) => notify('New friend request', `${username} wants to be your friend on Devpet.`, 'Friends'),
     card: () => buildCard(game.view(), game.appearance()),
     onBoard: (board) => {
+      void travel.service.refreshDesks()
       const fresh = updateNews(news, board, Date.now())
       newsStore.save(news)
       const passed = fresh.filter((n) => n.kind === 'passed-me').map((n) => n.username)
@@ -316,13 +347,15 @@ async function bootstrap(): Promise<void> {
   // ─── Pet & tray ────────────────────────────────────────────────────────────────────────────
   ipcMain.handle(
     IPC.getInitialState,
-    (): OverlayInitialState => ({
+    (e): OverlayInitialState => travel.initialStateFor(e.sender) ?? {
       pet: config.pet,
       visible: config.petVisible,
       workArea: currentWorkArea(),
       mood: mood.current,
-      appearance: game.appearance()
-    })
+      appearance: game.appearance(),
+      exit: travel.service.armed,
+      arrival: null
+    }
   )
 
   overlay = new OverlayWindow()
@@ -332,7 +365,10 @@ async function bootstrap(): Promise<void> {
 
   const setPetVisible = (visible: boolean): void => {
     if (visible) overlay?.show()
-    else overlay?.hide()
+    else {
+      overlay?.hide()
+      travel.service.sendHome() // bureau au calme : le visiteur rentre aussi
+    }
     updateConfig({ petVisible: visible })
   }
 
@@ -344,8 +380,10 @@ async function bootstrap(): Promise<void> {
     lastPet = now
     game.petted()
   })
-  ipcMain.on(IPC.menu, (e) => {
+  ipcMain.on(IPC.menu, async (e) => {
     if (e.sender !== overlay?.win.webContents) return
+    // Liste d'amis à jour si le serveur répond vite ; sinon, celle qu'on a déjà.
+    await Promise.race([travel.service.refreshDesks(), new Promise((r) => setTimeout(r, 400))])
     const { running, options } = game.view().focus
     // Ouvert par l'icône de la zone de notification : la fenêtre du pet ne prend jamais le focus, et
     // sous Windows un menu sans fenêtre active ne se referme pas quand on clique ailleurs.
@@ -355,6 +393,7 @@ async function bootstrap(): Promise<void> {
       running
         ? { label: `Stop focus (${Math.max(1, Math.ceil((running.endsAt - Date.now()) / 60_000))} min left)`, click: () => void game.setFocus(null) }
         : { label: 'Start a focus session', submenu: options.map((o) => ({ label: `${o.minutes} minutes`, click: () => void game.setFocus(o.minutes) })) },
+      travel.menuItem(),
       { label: 'Visit the room', click: () => openStatsWindow('Home') },
       { label: 'Open the garden', click: () => openStatsWindow('Garden') },
       { label: 'Play Hotfix', click: () => openStatsWindow('Arcade') },
@@ -370,6 +409,8 @@ async function bootstrap(): Promise<void> {
   tray = createTray(trayIconPath, {
     isPetVisible: () => config.petVisible,
     setPetVisible,
+    callBackLabel: () => (travel.service.isAway ? `Call ${game.petName} back` : null),
+    callBack: () => travel.service.callBack(),
     isTrackingPaused: () => config.trackingPaused,
     setTrackingPaused: (paused) => {
       updateConfig({ trackingPaused: paused })
@@ -381,7 +422,7 @@ async function bootstrap(): Promise<void> {
   })
   tray.setTooltip(tooltipFor(trk.status()))
 
-  app.on('second-instance', () => setPetVisible(true))
+  app.on('second-instance', () => (travel.service.isAway ? travel.service.callBack() : setPetVisible(true)))
 
   // Dev : DEVPET_OPEN=stats,settings ouvre ces fenêtres au démarrage (sans passer par le tray).
   for (const page of (process.env['DEVPET_OPEN'] ?? '').split(',')) {
@@ -394,6 +435,7 @@ async function bootstrap(): Promise<void> {
   app.on('before-quit', () => {
     void integrations?.stop()
     friends.stop()
+    travel.service.stop()
     tracker?.stop()
     game.save()
     activityStore.flushSync()

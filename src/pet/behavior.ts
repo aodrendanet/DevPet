@@ -4,6 +4,7 @@
 //            ▼                      │
 //   idle ──► walk ──► idle ──► sit ─┘        (choix aléatoires, durées aléatoires)
 //    ▲
+//    │   falling ── sorti de l'écran (World.exit) ──► away ── arrive() ──► falling
 //    │   n'importe quel état ── grab() ──► dragged ── release() ──► falling ──► (landing) ──► idle
 //
 // Par-dessus, l'HUMEUR (envoyée par le main, voir shared/mood.ts) oriente les choix "libres" :
@@ -15,7 +16,8 @@
 // L'état est un objet mutable modifié en place (zéro allocation par frame). Le rendu, lui,
 // ne fait que LIRE cet état pour choisir l'animation et la position.
 import type { PetMood, PetReaction } from '@shared/mood'
-import { type Arena, type Body, floorY, maxX, stepFalling } from './physics'
+import type { Arrival, Launch } from '@shared/travel'
+import { type Arena, type Body, EXIT_SPEED, GRAVITY, floorY, hasLeft, maxX, stepFalling } from './physics'
 
 export type PetStateName =
   | 'idle'
@@ -29,6 +31,7 @@ export type PetStateName =
   | 'sad'
   | 'happy'
   | 'panic'
+  | 'away'
 export type AnimationName =
   | 'idle'
   | 'walk'
@@ -144,7 +147,7 @@ export function setMood(pet: PetModel, mood: PetMood, world: World, rng: Rng): v
 
 /** Réaction ponctuelle (ignorée en plein drag ou en pleine chute). */
 export function react(pet: PetModel, reaction: PetReaction, rng: Rng): void {
-  if (pet.state === 'dragged' || pet.state === 'falling') return
+  if (pet.state === 'dragged' || pet.state === 'falling' || pet.state === 'away') return
   pet.targetX = null
   enter(pet, reaction, rng)
 }
@@ -158,6 +161,7 @@ function pickAfterIdle(rng: Rng): PetStateName {
 }
 
 export function update(pet: PetModel, dt: number, world: World, rng: Rng): void {
+  if (pet.state === 'away') return // chez un ami : plus rien à simuler ici
   const b = pet.body
   const floor = floorY(world)
 
@@ -242,6 +246,10 @@ export function update(pet: PetModel, dt: number, world: World, rng: Rng): void 
         const h = Math.min(remaining, MAX_PHYSICS_STEP)
         remaining -= h
         const impact = stepFalling(b, h, world)
+        if (world.exit && hasLeft(b, world)) {
+          pet.state = 'away'
+          break
+        }
         if (impact !== null) {
           if (impact > HARD_LANDING_SPEED) enter(pet, 'landing', rng)
           else if (pet.mood === 'normal') enter(pet, 'idle', rng)
@@ -286,6 +294,48 @@ export function release(pet: PetModel, vx: number, vy: number): void {
   pet.body.vy = vy
 }
 
+/** Comment il est sorti : de quoi reprendre son vol sur l'écran d'un ami. */
+export const launchOf = (pet: PetModel, world: World): Launch => ({
+  side: pet.body.vx < 0 ? 'left' : 'right',
+  speed: Math.round(Math.abs(pet.body.vx)),
+  lift: Math.round(pet.body.vy),
+  height: Math.min(1, Math.max(0, pet.body.y / Math.max(1, floorY(world))))
+})
+
+/**
+ * Vitesse d'entrée (px/s) : trop lente, il resterait à cheval sur le bord ; trop rapide, il
+ * traverserait l'écran et ressortirait aussitôt de l'autre côté.
+ */
+const ENTRY_SPEED = { min: 300, max: 1300 } as const
+
+/** Le pet arrive du dehors, en vol, par un bord de l'écran. */
+export function arrive(pet: PetModel, a: Pick<Arrival, 'from' | 'speed' | 'lift' | 'height'>, world: World): void {
+  const inward = a.from === 'left' ? 1 : -1
+  pet.state = 'falling'
+  pet.timer = 0
+  pet.targetX = null
+  pet.dir = inward
+  pet.body.x = a.from === 'left' ? -world.petWidth : world.width
+  pet.body.y = a.height * floorY(world)
+  pet.body.vx = inward * Math.min(ENTRY_SPEED.max, Math.max(ENTRY_SPEED.min, a.speed))
+  pet.body.vy = a.lift
+}
+
+/** Le pet rentre chez lui : un grand bond par-dessus le bord le plus proche (avec `world.exit`). */
+export function leap(pet: PetModel, world: World): void {
+  const b = pet.body
+  const right = maxX(world)
+  const toLeft = b.x < right / 2
+  const distance = toLeft ? b.x : right - b.x
+  // Assez vite pour passer le bord malgré le freinage de l'air, assez haut pour ne pas retomber avant.
+  const speed = Math.max(1300, EXIT_SPEED + 200 + distance * 0.75)
+  pet.state = 'falling'
+  pet.timer = 0
+  pet.targetX = null
+  b.vx = toLeft ? -speed : speed
+  b.vy = -Math.min(1800, (GRAVITY * distance) / speed / 1.3 + 350)
+}
+
 /** Le pet bouge-t-il ? */
 export function isMoving(pet: PetModel): boolean {
   return pet.state === 'walk' || pet.state === 'panic' || pet.state === 'falling' || pet.state === 'dragged'
@@ -305,6 +355,7 @@ export const WALK_STEP_FPS = 12
  *  - immobile : seulement à la prochaine frame d'animation ou à la fin de l'état.
  */
 export function nextWake(pet: PetModel, msUntilNextAnimFrame: number): 'frame' | number {
+  if (pet.state === 'away') return Infinity
   if (pet.state === 'dragged' || pet.state === 'falling') return 'frame'
   const untilStateEnd = Math.max(0, pet.timer) * 1000
   const wake = Math.min(msUntilNextAnimFrame, untilStateEnd)
@@ -324,7 +375,8 @@ const ANIMATIONS: Record<PetStateName, AnimationName> = {
   sleep: 'sleep',
   sad: 'sad',
   happy: 'happy',
-  panic: 'panic'
+  panic: 'panic',
+  away: 'fall'
 }
 
 /** Association état → nom d'animation dans la spritesheet. */

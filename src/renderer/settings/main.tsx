@@ -155,7 +155,8 @@ function SettingsApp(): React.JSX.Element {
           code app is in front. It never reads window titles or commit messages; it only opens a new file to count its
           lines. Only durations and counters are saved, on this computer. Nothing is sent anywhere unless you create a
           Friends account: then only your weekly totals (coding time, commits), streak, level and your pet (name, look,
-          mood, achievements, flowers, Hotfix scores) are shared, plus your room if you open it.
+          mood, achievements, flowers, Hotfix scores) are shared, plus your room if you open it
+          and where your pet is when you throw it to a friend.
         </p>
       </section>
     </>
@@ -207,7 +208,8 @@ function PetSection({ settings, onChange }: { settings: AppSettings; onChange(s:
         <input type="checkbox" id="breaks" checked={settings.breaks} onChange={(e) => set({ breaks: e.target.checked })} />
         <label htmlFor="breaks">Suggest a break after 50 minutes of coding in a row</label>
       </div>
-      <p className="muted small">Click your pet to cuddle it, drag it to move it, and right-click it for its menu.</p>
+      <p className="muted small">Click your pet to cuddle it, drag it to move it, and right-click it for its menu.
+        Once you have friends, you can even throw it onto their desktop: see the Friends tab.</p>
     </section>
   )
 }

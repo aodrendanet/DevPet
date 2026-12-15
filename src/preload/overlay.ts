@@ -6,6 +6,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC, type DevpetOverlayApi } from '@shared/ipc'
 import { PET_MOODS, type PetMood, type PetReaction } from '@shared/mood'
 import type { PetAppearance, PetFx } from '@shared/game'
+import type { Arrival } from '@shared/travel'
 import type { PetSettings, Rect } from '@shared/types'
 
 /** Abonnement à un message main → renderer, avec désabonnement. */
@@ -30,7 +31,11 @@ const api: DevpetOverlayApi = {
   onFx: (callback) => subscribe<PetFx>(IPC.fx, (fx) => isFx(fx) && callback(fx)),
   onPetSettings: (callback) => subscribe<PetSettings>(IPC.petSettings, callback),
   petted: () => ipcRenderer.send(IPC.petted),
-  openMenu: () => ipcRenderer.send(IPC.menu)
+  openMenu: () => ipcRenderer.send(IPC.menu),
+  onExit: (callback) => subscribe<unknown>(IPC.exit, (open) => callback(open === true)),
+  left: ({ side, speed, lift, height }) => ipcRenderer.send(IPC.left, { side, speed, lift, height }),
+  onArrive: (callback) => subscribe<Arrival>(IPC.arrive, callback),
+  onLeap: (callback) => subscribe<unknown>(IPC.leap, () => callback())
 }
 
 /** Seuls les effets connus, avec des nombres raisonnables, passent. */

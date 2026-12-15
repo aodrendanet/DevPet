@@ -8,6 +8,9 @@ export interface TrayActions {
   setPetVisible(visible: boolean): void
   isTrackingPaused(): boolean
   setTrackingPaused(paused: boolean): void
+  /** "Call Pixel back" quand le pet est chez un ami, sinon null. */
+  callBackLabel(): string | null
+  callBack(): void
   openStats(): void
   openSettings(): void
   quit(): void
@@ -28,9 +31,12 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
 
   const refresh = (): void => {
     const visible = actions.isPetVisible()
+    const callBack = actions.callBackLabel()
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: visible ? 'Hide pet' : 'Show pet', click: () => actions.setPetVisible(!visible) },
+        callBack
+          ? { label: callBack, click: () => actions.callBack() }
+          : { label: visible ? 'Hide pet' : 'Show pet', click: () => actions.setPetVisible(!visible) },
         {
           label: 'Pause tracking',
           type: 'checkbox',

@@ -31,6 +31,11 @@ aux amis et les petites attentions. Sans lui, le classement marche quand même.
 [`migrations/004-cards.sql`](migrations/004-cards.sql) (même manip) : il ajoute les profils et le
 classement de l'arcade entre amis. Il ne dépend pas de 003 ; sans lui, le reste marche quand même.
 
+**Tu as installé le schéma avant les lancers de pet ?** Lance aussi
+[`migrations/005-throws.sql`](migrations/005-throws.sql) (même manip) : il permet de lancer son pet
+chez un ami, et active le temps réel (Realtime) sur la table `visits`. Sans lui, le reste marche
+quand même. Pour vérifier : **Database → Publications → supabase_realtime** doit contenir `visits`.
+
 ## 3. Inscription sans email de confirmation (recommandé)
 
 Par défaut, Supabase envoie un email de confirmation à chaque inscription, et son service

@@ -12,11 +12,12 @@ import type { IconName } from '../ui/icons'
 import { PetPreview } from './PetPreview'
 import { Profile, VIBE, petNameOf } from './Profile'
 import { RoomVisit, isActive } from './RoomVisit'
+import { Throws } from './Throws'
 import { ago } from './treats'
 
 /** Ce qui est partagé, dit une seule fois et clairement. */
 const SHARED =
-  'Your friends see your weekly coding time and commits, streak, level, and your pet: its name, look, mood, achievements, flowers and Hotfix scores. Plus your room if you open it. Nothing else is shared.'
+  'Your friends see your weekly coding time and commits, streak, level, and your pet: its name, look, mood, achievements, flowers and Hotfix scores. Plus your room if you open it, and where your pet is when you throw it to a friend. Nothing else is shared.'
 
 const REFRESH_MS = 60_000
 
@@ -242,6 +243,7 @@ function Board({ status, game }: { status: FriendsStatus; game: GameView }): Rea
         </p>
       )}
       {news.length > 0 && <News items={news} />}
+      {accepted.length > 0 && <Throws petName={game.petName || 'Your pet'} />}
       <RoomSharing status={status} />
       <AddFriend onChange={load} />
 

@@ -22,7 +22,9 @@ describe('normalizeConfig', () => {
       roomOpen: false, // rien n'est partagé sans le demander
       lastTreat: 0,
       bubbles: true,
-      breaks: true
+      breaks: true,
+      deskOpen: false,
+      throwTarget: null
     })
   })
 
