@@ -6,6 +6,7 @@ import type { CodeApp } from '@shared/activity'
 import type { AppSettings, PetPatch } from '@shared/ipc'
 import type { TrackingSettings } from '@shared/types'
 import { useFriends, useLiveStatus } from '../ui/hooks'
+import { Updates } from './Updates'
 import '../ui/styles.css'
 
 const splitPatterns = (text: string): string[] =>
@@ -144,6 +145,8 @@ function SettingsApp(): React.JSX.Element {
         </div>
       </section>
 
+      <Updates />
+
       <Friends />
 
       <Integrations settings={settings} onChange={setSettings} />
@@ -153,8 +156,8 @@ function SettingsApp(): React.JSX.Element {
         <p className="small" style={{ margin: 0 }}>
           Devpet counts <em>how many</em> keys and clicks you make, never <em>which</em> ones, and only listens while a
           code app is in front. It never reads window titles or commit messages; it only opens a new file to count its
-          lines. Only durations and counters are saved, on this computer. Nothing is sent anywhere unless you create a
-          Friends account: then only your weekly totals (coding time, commits), streak, level and your pet (name, look,
+          lines. Only durations and counters are saved, on this computer. Devpet asks GitHub whether a new version
+          exists (you can turn that off above). None of your data is sent anywhere unless you create a Friends account: then only your weekly totals (coding time, commits), streak, level and your pet (name, look,
           mood, achievements, flowers, Hotfix scores) are shared, plus your room if you open it
           and where your pet is when you throw it to a friend.
         </p>

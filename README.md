@@ -2,6 +2,8 @@
 
 Un compagnon de bureau qui vit au-dessus de la barre des tâches et récompense le vrai temps de code.
 
+Envie d'y toucher ? Voir [CONTRIBUTING.md](CONTRIBUTING.md). Code sous [licence MIT](LICENSE).
+
 ## Lancer
 
 ```bash
@@ -35,6 +37,13 @@ Résultat dans `dist/` :
 
 L'exe n'est pas signé : au premier lancement, Windows SmartScreen peut afficher « Windows a protégé
 votre ordinateur » → **Informations complémentaires → Exécuter quand même**.
+
+**Mises à jour** : l'app installée cherche une nouvelle version sur GitHub (Releases du dépôt) 30 s après
+le démarrage puis toutes les 6 h, la télécharge, et l'installe quand on la quitte ou depuis « Restart to
+update » (icône de la zone de notification, ou Settings → Updates, où la recherche se coupe aussi). Les données sont
+gardées. `npm run dist` ne met rien en ligne : voir « Publier une version » dans
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 L'icône vient du pet : `npm run gen:icon` la régénère après un changement de spritesheet.
 
 ## Comment le pet vit sur le bureau
@@ -347,6 +356,7 @@ spritesheet (mêmes lignes, mêmes frames), dessinés en calques par-dessus le c
 | `breaks` | `true` | il propose une pause pendant les longues sessions |
 | `deskOpen` | `false` | les amis peuvent lancer leur pet sur ce bureau |
 | `throwTarget` | `null` | ami visé par les lancers (aucun : le pet rebondit) |
+| `autoUpdate` | `true` | cherche les nouvelles versions sur GitHub |
 | `notifications` | `true` | notifications Windows (succès, évolutions, niveaux, série) |
 | `autoStartConfigured` | `false` | interne : le démarrage avec Windows a été activé au 1er lancement de l'app installée (ensuite seul le choix dans Settings compte) |
 | `integrations.localServer` | `false` | serveur local (builds, overlay OBS) |

@@ -24,7 +24,8 @@ describe('normalizeConfig', () => {
       bubbles: true,
       breaks: true,
       deskOpen: false,
-      throwTarget: null
+      throwTarget: null,
+      autoUpdate: true
     })
   })
 

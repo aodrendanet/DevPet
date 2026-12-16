@@ -165,6 +165,13 @@ export const APP_IPC = {
   /** invoke : ami visé par mes lancers (null : personne). */
   setThrowTarget: 'app:set-throw-target',
   callPetBack: 'app:call-pet-back',
+  /** invoke : version installée et mise à jour en cours. */
+  getUpdate: 'app:get-update',
+  /** main → renderer : l'état de la mise à jour a changé. */
+  update: 'app:update',
+  checkUpdate: 'app:check-update',
+  installUpdate: 'app:install-update',
+  setAutoUpdate: 'app:set-auto-update',
   /** invoke : copier une zone de la fenêtre dans le presse-papiers (photo de la pièce). */
   copyPhoto: 'app:copy-photo'
 } as const
@@ -185,6 +192,17 @@ export interface AppSettings {
   /** Le pet parle dans une bulle ; il propose des pauses. */
   bubbles: boolean
   breaks: boolean
+}
+
+export interface UpdateView {
+  /** Version installée. */
+  version: string
+  /** 'unavailable' : mode dev ; 'current' : vérifié, rien de neuf ; 'ready' : téléchargée. */
+  state: 'unavailable' | 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error'
+  /** Nouvelle version trouvée. */
+  next: string | null
+  /** Recherche automatique. */
+  auto: boolean
 }
 
 /** Réglages du pet modifiables depuis la fenêtre Settings (champs absents : inchangés). */
@@ -243,6 +261,11 @@ export interface DevpetAppApi {
   setDeskOpen(open: boolean): Promise<FriendsResult>
   setThrowTarget(userId: string | null): Promise<void>
   callPetBack(): Promise<void>
+  getUpdate(): Promise<UpdateView>
+  onUpdate(callback: (view: UpdateView) => void): () => void
+  checkUpdate(): Promise<void>
+  installUpdate(): Promise<void>
+  setAutoUpdate(on: boolean): Promise<void>
   /** Zone en pixels CSS de la fenêtre. */
   copyPhoto(rect: { x: number; y: number; width: number; height: number }): Promise<boolean>
 }

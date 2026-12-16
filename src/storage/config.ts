@@ -36,6 +36,8 @@ export interface AppConfig {
   deskOpen: boolean
   /** Ami vers qui part le pet quand on le jette hors de l'écran ; null : il rebondit. */
   throwTarget: Person | null
+  /** Cherche les nouvelles versions sur GitHub. */
+  autoUpdate: boolean
 }
 
 export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
@@ -57,7 +59,8 @@ export const DEFAULT_CONFIG: Readonly<AppConfig> = Object.freeze({
   bubbles: true,
   breaks: true,
   deskOpen: false,
-  throwTarget: null
+  throwTarget: null,
+  autoUpdate: true
 }) as Readonly<AppConfig>
 
 /** Bornes des réglages numériques. */
@@ -147,6 +150,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
     bubbles: bool(src.bubbles, DEFAULT_CONFIG.bubbles),
     breaks: bool(src.breaks, DEFAULT_CONFIG.breaks),
     deskOpen: bool(src.deskOpen, DEFAULT_CONFIG.deskOpen),
-    throwTarget: normalizePerson(src.throwTarget)
+    throwTarget: normalizePerson(src.throwTarget),
+    autoUpdate: bool(src.autoUpdate, DEFAULT_CONFIG.autoUpdate)
   }
 }

@@ -11,6 +11,9 @@ export interface TrayActions {
   /** "Call Pixel back" quand le pet est chez un ami, sinon null. */
   callBackLabel(): string | null
   callBack(): void
+  /** "Restart to update to 0.3.0" quand une mise à jour est prête, sinon null. */
+  updateLabel(): string | null
+  installUpdate(): void
   openStats(): void
   openSettings(): void
   quit(): void
@@ -32,6 +35,7 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
   const refresh = (): void => {
     const visible = actions.isPetVisible()
     const callBack = actions.callBackLabel()
+    const update = actions.updateLabel()
     tray.setContextMenu(
       Menu.buildFromTemplate([
         callBack
@@ -46,6 +50,7 @@ export function createTray(iconPath: string, actions: TrayActions): AppTray {
         { label: 'Open stats…', click: () => actions.openStats() },
         { label: 'Settings…', click: () => actions.openSettings() },
         { type: 'separator' },
+        ...(update ? [{ label: update, click: () => actions.installUpdate() }] : []),
         { label: 'Quit Devpet', click: () => actions.quit() }
       ])
     )

@@ -1,0 +1,52 @@
+# Construit l'installeur quand on pousse une étiquette "v0.3.0", et le dépose dans une Release en
+# BROUILLON. Les joueurs ne la reçoivent que quand le propriétaire clique sur "Publish release".
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: L'étiquette doit correspondre à package.json et à un commit de master
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Étiquette $GITHUB_REF_NAME, mais package.json dit $version."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+            echo "::error::Ce commit n'est pas dans master."
+            exit 1
+          fi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Construit l'app
+        env:
+          MAIN_VITE_SUPABASE_URL: ${{ secrets.MAIN_VITE_SUPABASE_URL }}
+          MAIN_VITE_SUPABASE_KEY: ${{ secrets.MAIN_VITE_SUPABASE_KEY }}
+        run: |
+          # Sans eux, la mise à jour couperait l'onglet Friends à tout le monde.
+          if [ -z "$MAIN_VITE_SUPABASE_URL" ] || [ -z "$MAIN_VITE_SUPABASE_KEY" ]; then
+            echo "::error::Ajoute les secrets MAIN_VITE_SUPABASE_URL et MAIN_VITE_SUPABASE_KEY (voir CONTRIBUTING.md)."
+            exit 1
+          fi
+          npm run build
+      - name: Installeur et Release en brouillon
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npx electron-builder --win --publish always

@@ -49,3 +49,12 @@ nsis:
   artifactName: Devpet-Setup-${version}.${ext}
   # Garde les données (temps de code, partie) si on désinstalle puis réinstalle.
   deleteAppDataOnUninstall: false
+
+# Mises à jour : l'app installée cherche ses nouvelles versions dans les Releases de ce dépôt PUBLIC.
+# Rien n'est mis en ligne depuis un PC (`npm run dist` construit seulement) : c'est GitHub qui
+# construit, en BROUILLON, quand on pousse une étiquette v… (.github/workflows/release.yml).
+publish:
+  provider: github
+  owner: aodrendanet
+  repo: DevPet
+  releaseType: draft

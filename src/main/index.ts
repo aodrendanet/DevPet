@@ -25,6 +25,8 @@ import { Integrations, newToken } from './integrations'
 import { obsSource } from './obs'
 import { createBackend, setupFriends } from './friends'
 import { setupTravel } from './travel'
+import { Updater, type UpdateEngine } from '../integrations/updater'
+import electronUpdater from 'electron-updater'
 import { obsRoutes } from '../integrations/obs-overlay'
 import { OverlayWindow, currentWorkArea } from './overlay-window'
 import { MoodController } from './pet-mood'
@@ -303,6 +305,24 @@ async function bootstrap(): Promise<void> {
     }
   })
 
+  // ─── Mises à jour (app installée seulement) ───────────────────────────────────────────────
+  const updater = new Updater({
+    version: app.getVersion(),
+    engine: app.isPackaged ? (electronUpdater.autoUpdater as unknown as UpdateEngine) : null,
+    auto: { get: () => config.autoUpdate, set: (autoUpdate) => updateConfig({ autoUpdate }) },
+    onView: (view) => {
+      if (hasOpenAppWindow()) broadcastToAppWindows(APP_IPC.update, view)
+      tray?.refresh()
+    },
+    onReady: (version) =>
+      notify(`Devpet ${version} is ready`, 'It installs when you quit Devpet, or right now from the tray icon.')
+  })
+  ipcMain.handle(APP_IPC.getUpdate, () => updater.view())
+  ipcMain.handle(APP_IPC.checkUpdate, () => updater.check())
+  ipcMain.handle(APP_IPC.installUpdate, () => updater.install())
+  ipcMain.handle(APP_IPC.setAutoUpdate, (_e, on: unknown) => updater.setAuto(on === true))
+  updater.start()
+
   ipcMain.handle(APP_IPC.getGame, () => game.view())
   ipcMain.handle(APP_IPC.buy, (_e, id: unknown) => (typeof id === 'string' ? game.buy(id) : { ok: false }))
   ipcMain.handle(APP_IPC.openChest, () => game.openChest())
@@ -411,6 +431,11 @@ async function bootstrap(): Promise<void> {
     setPetVisible,
     callBackLabel: () => (travel.service.isAway ? `Call ${game.petName} back` : null),
     callBack: () => travel.service.callBack(),
+    updateLabel: () => {
+      const { state, next } = updater.view()
+      return state === 'ready' ? `Restart to update to ${next}` : null
+    },
+    installUpdate: () => updater.install(),
     isTrackingPaused: () => config.trackingPaused,
     setTrackingPaused: (paused) => {
       updateConfig({ trackingPaused: paused })
@@ -436,6 +461,7 @@ async function bootstrap(): Promise<void> {
     void integrations?.stop()
     friends.stop()
     travel.service.stop()
+    updater.stop()
     tracker?.stop()
     game.save()
     activityStore.flushSync()

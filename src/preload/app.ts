@@ -1,7 +1,7 @@
 // Preload des fenêtres "app" (réglages, stats). Même principe que celui de l'overlay : la page
 // ne voit que ces fonctions, jamais ipcRenderer ni Node.
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { APP_IPC, type DevpetAppApi } from '@shared/ipc'
+import { APP_IPC, type DevpetAppApi, type UpdateView } from '@shared/ipc'
 import type { LiveStatus } from '@shared/activity'
 import type { GameView } from '@shared/game'
 import type { FriendsStatus } from '@shared/friends'
@@ -77,6 +77,15 @@ const api: DevpetAppApi = {
   setDeskOpen: (open) => ipcRenderer.invoke(APP_IPC.setDeskOpen, open === true),
   setThrowTarget: (userId) => ipcRenderer.invoke(APP_IPC.setThrowTarget, userId === null ? null : String(userId)),
   callPetBack: () => ipcRenderer.invoke(APP_IPC.callPetBack),
+  getUpdate: () => ipcRenderer.invoke(APP_IPC.getUpdate),
+  onUpdate: (callback) => {
+    const listener = (_e: IpcRendererEvent, v: UpdateView): void => callback(v)
+    ipcRenderer.on(APP_IPC.update, listener)
+    return () => ipcRenderer.off(APP_IPC.update, listener)
+  },
+  checkUpdate: () => ipcRenderer.invoke(APP_IPC.checkUpdate),
+  installUpdate: () => ipcRenderer.invoke(APP_IPC.installUpdate),
+  setAutoUpdate: (on) => ipcRenderer.invoke(APP_IPC.setAutoUpdate, on === true),
   copyPhoto: ({ x, y, width, height }) => ipcRenderer.invoke(APP_IPC.copyPhoto, { x, y, width, height })
 }
 
